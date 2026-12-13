@@ -645,16 +645,6 @@ async fn start_coreml(
     hand_tracking: bool,
 ) -> Result<(), String> {
     require_main(&window)?;
-    if !cfg!(target_os = "macos") {
-        return Err(locale::text([
-            "Core ML ANE tracking is only available on macOS",
-            "Core ML ANE 追踪仅支持 macOS",
-            "Core ML ANE トラッキングは macOS のみ対応しています",
-            "El seguimiento Core ML ANE solo está disponible en macOS",
-            "Le suivi Core ML ANE n’est disponible que sur macOS",
-        ])
-        .into());
-    }
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let mut active = state

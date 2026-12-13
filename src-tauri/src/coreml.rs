@@ -14,6 +14,14 @@ use std::{
 
 const PREFIX: &str = "VTUBELEAF_COREML ";
 
+fn venv_python(dir: &PathBuf) -> PathBuf {
+    if cfg!(windows) {
+        dir.join(".venv/Scripts/python.exe")
+    } else {
+        dir.join(".venv/bin/python")
+    }
+}
+
 fn resolve_preview_dir() -> Result<PathBuf, String> {
     let mut candidates = Vec::new();
     if let Ok(env_dir) = std::env::var("VTUBELEAF_COREML_DIR") {
@@ -30,16 +38,16 @@ fn resolve_preview_dir() -> Result<PathBuf, String> {
         }
     }
     for dir in candidates {
-        if dir.join("bridge.py").is_file() && dir.join(".venv/bin/python").is_file() {
+        if dir.join("bridge.py").is_file() && venv_python(&dir).is_file() {
             return Ok(dir);
         }
     }
     Err(locale::text([
-        "Core ML tracking environment not found (expected tracking-preview/.venv and bridge.py)",
-        "未找到 Core ML 追踪环境（需要 tracking-preview/.venv 和 bridge.py）",
-        "Core ML トラッキング環境が見つかりません（tracking-preview/.venv と bridge.py が必要です）",
-        "No se encontró el entorno Core ML (se requiere tracking-preview/.venv y bridge.py)",
-        "Environnement Core ML introuvable (tracking-preview/.venv et bridge.py requis)",
+        "Local accelerated tracking environment not found (expected tracking-preview/.venv and bridge.py)",
+        "未找到本机加速追踪环境（需要 tracking-preview/.venv 和 bridge.py）",
+        "ローカル高速トラッキング環境が見つかりません（tracking-preview/.venv と bridge.py が必要です）",
+        "No se encontró el entorno local acelerado (se requiere tracking-preview/.venv y bridge.py)",
+        "Environnement local accéléré introuvable (tracking-preview/.venv et bridge.py requis)",
     ])
     .into())
 }
@@ -72,12 +80,19 @@ impl Tracker {
             .into());
         }
         let dir = resolve_preview_dir()?;
-        let python = dir.join(".venv/bin/python");
+        let python = venv_python(&dir);
         let bridge = dir.join("bridge.py");
+        let backend = if cfg!(target_os = "macos") {
+            "coreml-ane"
+        } else {
+            "onnx-auto"
+        };
         let mut command = Command::new(&python);
         command
             .current_dir(&dir)
             .arg(&bridge)
+            .arg("--backend")
+            .arg(backend)
             .arg("--camera")
             .arg(camera.to_string())
             .arg("--camera-fps")

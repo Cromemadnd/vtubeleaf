@@ -1210,11 +1210,7 @@ export function App() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="mediapipe">{t('app.engineMediapipe')}</SelectItem>
-                  {(/Mac/.test(navigator.platform) || s.engine === 'coreml') && (
-                    <SelectItem value="coreml" disabled={!/Mac/.test(navigator.platform)}>
-                      {t('app.engineCoreml')}
-                    </SelectItem>
-                  )}
+                  <SelectItem value="coreml">{t('app.engineCoreml')}</SelectItem>
                   <SelectItem value="openseeface">{t('app.engineOpenSeeFace')}</SelectItem>
                   <SelectItem value="phone">{t('app.enginePhone')}</SelectItem>
                   {(/Win/.test(navigator.platform) || s.engine === 'nvidia') && (
