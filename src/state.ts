@@ -7,6 +7,14 @@ export type UpperBody = {
   bodyYaw?: number;
   bodyPitch?: number;
   bodyRoll?: number;
+  shoulderShrugLeft?: number;
+  shoulderShrugRight?: number;
+  shoulderAngleLeft?: number;
+  shoulderAngleRight?: number;
+  elbowAngleLeft?: number;
+  elbowAngleRight?: number;
+  wristAngleLeft?: number;
+  wristAngleRight?: number;
   armLeft?: number;
   armRight?: number;
   elbowLeft?: number;
@@ -64,6 +72,14 @@ export const faceSources: Record<FaceKey, Key> = {
   bodyYaw: 'face.bodyYaw',
   bodyPitch: 'face.bodyPitch',
   bodyRoll: 'face.bodyRoll',
+  shoulderShrugLeft: 'face.shoulderShrugLeft',
+  shoulderShrugRight: 'face.shoulderShrugRight',
+  shoulderAngleLeft: 'face.shoulderAngleLeft',
+  shoulderAngleRight: 'face.shoulderAngleRight',
+  elbowAngleLeft: 'face.elbowAngleLeft',
+  elbowAngleRight: 'face.elbowAngleRight',
+  wristAngleLeft: 'face.wristAngleLeft',
+  wristAngleRight: 'face.wristAngleRight',
   armLeft: 'face.armLeft',
   armRight: 'face.armRight',
   elbowLeft: 'face.elbowLeft',
@@ -168,7 +184,7 @@ export type Settings = ModelProfile & {
   autoStartMic: boolean;
   virtualCameraMirror: boolean;
   obsOutput: 'native' | 'browser';
-  engine: 'mediapipe' | 'openseeface' | 'nvidia' | 'phone';
+  engine: 'mediapipe' | 'openseeface' | 'nvidia' | 'phone' | 'coreml';
   trackingDelegate: 'CPU' | 'GPU';
   deviceId: string;
   previewMirror: boolean;
@@ -594,7 +610,12 @@ export function readSettings(value: unknown): Settings {
     s.micGain = clamp(v.micGain, 0.1, 20);
   if (typeof v.micNoiseGate === 'number' && Number.isFinite(v.micNoiseGate))
     s.micNoiseGate = clamp(v.micNoiseGate, 0, 0.2);
-  if (v.engine === 'openseeface' || v.engine === 'nvidia' || v.engine === 'phone')
+  if (
+    v.engine === 'openseeface' ||
+    v.engine === 'nvidia' ||
+    v.engine === 'phone' ||
+    v.engine === 'coreml'
+  )
     s.engine = v.engine;
   if (v.trackingDelegate === 'CPU' || v.trackingDelegate === 'GPU')
     s.trackingDelegate = v.trackingDelegate;
@@ -732,6 +753,54 @@ const parameterSources: Record<string, FaceKey> = {
   ParamArmRB: 'elbowRight',
 };
 
+// Arm and hand layouts used by Skeleton Model and CopartiperLancity.
+const armRigInputs: Record<string, [FaceKey, number, number, number?, number?]> = {
+  ParamHandLFound: ['handLeftFound', 0, 1],
+  ParamArmLShoulder: ['shoulderAngleLeft', -45, 130, -45, 130],
+  ParamArmLElbow: ['elbowAngleLeft', -10, 155],
+  ParamShoulderLUp: ['shoulderShrugLeft', -0.1, 0.1],
+  ParamHandLPalmFlip: ['handLeftPalmFacing', -1, 1],
+  ParamHandLAngleZ: ['wristAngleLeft', -45, 45, -40, 40],
+  ParamHandLFinger1: ['handLeftThumb', 0, 1],
+  ParamHandLFinger2: ['handLeftIndex', 0, 1],
+  ParamHandLFinger3: ['handLeftMiddle', 0, 1],
+  ParamHandLFinger4: ['handLeftRing', 0, 1],
+  ParamHandLFinger5: ['handLeftLittle', 0, 1],
+  ParamHandRFound: ['handRightFound', 0, 1],
+  ParamArmRShoulder: ['shoulderAngleRight', -45, 130, -45, 130],
+  ParamArmRElbow: ['elbowAngleRight', -10, 155],
+  ParamShoulderRUp: ['shoulderShrugRight', -0.1, 0.1],
+  ParamHandRPalmFlip: ['handRightPalmFacing', -1, 1],
+  ParamHandRAngleZ: ['wristAngleRight', -45, 45, -40, 40],
+  ParamHandRFinger1: ['handRightThumb', 0, 1],
+  ParamHandRFinger2: ['handRightIndex', 0, 1],
+  ParamHandRFinger3: ['handRightMiddle', 0, 1],
+  ParamHandRFinger4: ['handRightRing', 0, 1],
+  ParamHandRFinger5: ['handRightLittle', 0, 1],
+  LeftUpperArmRotation: ['shoulderAngleLeft', -30, 30],
+  LeftForearmRotation: ['elbowAngleLeft', -30, 30],
+  HandLeftAngleZ: ['wristAngleLeft', -60, 60],
+  HandLeftFinger_1_Thumb: ['handLeftThumb', 0, 1],
+  HandLeftFinger_2_Index: ['handLeftIndex', 0, 1],
+  HandLeftFinger_3_Middle: ['handLeftMiddle', 0, 1],
+  HandLeftFinger_4_Ring: ['handLeftRing', 0, 1],
+  HandLeftFinger_5_Pinky: ['handLeftLittle', 0, 1],
+  RightUpperArmRotation: ['shoulderAngleRight', -30, 30],
+  RightForearmRotation: ['elbowAngleRight', -30, 30],
+  HandRightAngleZ: ['wristAngleRight', -60, 60],
+  HandRightFinger_1_Thumb: ['handRightThumb', 0, 1],
+  HandRightFinger_2_Index: ['handRightIndex', 0, 1],
+  HandRightFinger_3_Middle: ['handRightMiddle', 0, 1],
+  HandRightFinger_4_Ring: ['handRightRing', 0, 1],
+  HandRightFinger_5_Pinky: ['handRightLittle', 0, 1],
+};
+
+// The CopartiperLancity rig mirrors its wrist deformation on the back-of-hand layer.
+const wristFacingSources = {
+  ParamHandLAngleZ: 'handLeftPalmFacing',
+  ParamHandRAngleZ: 'handRightPalmFacing',
+} as const satisfies Record<string, FaceKey>;
+
 // Values are i18n keys; render them with t().
 export const parameterNames: Record<string, Key> = {
   ...Object.fromEntries(
@@ -747,18 +816,33 @@ const bodyFallback = { bodyYaw: 'yaw', bodyPitch: 'pitch', bodyRoll: 'roll' } as
 const unipolar = (source: FaceKey) =>
   source === 'eyeLeft' || source === 'eyeRight' || source === 'mouthOpen';
 
-const sourceSmoothing = (source: FaceKey, s: Settings) =>
-  source.startsWith('eye') || source.startsWith('gaze')
-    ? s.eyeSmooth
-    : source.startsWith('mouth')
-      ? s.mouthSmooth
-      : s.headSmooth;
+const upperBodySource = /^(body|arm|elbow|shoulder|wrist)/;
+
+const sourceSmoothing = (source: FaceKey, s: Settings) => {
+  if (upperBodySource.test(source)) return s.headSmooth === 0 ? 0 : 0.15;
+  if (source.startsWith('eye') || source.startsWith('gaze')) return s.eyeSmooth;
+  if (source.startsWith('mouth')) return s.mouthSmooth;
+  return s.headSmooth;
+};
 
 const validParameter = (p: Parameter) =>
   safeKey(p.id) && [p.min, p.max, p.default].every(Number.isFinite) && p.min <= p.max;
 
 export function defaultMapping(p: Parameter, s: Settings): Mapping | undefined {
-  if (!validParameter(p) || !Object.hasOwn(parameterSources, p.id)) return;
+  if (!validParameter(p)) return;
+  if (Object.hasOwn(armRigInputs, p.id)) {
+    const [source, inputMin, inputMax, outputMin = p.min, outputMax = p.max] = armRigInputs[p.id];
+    return {
+      source,
+      inputMin,
+      inputMax,
+      outputMin,
+      outputMax,
+      smoothing: source.endsWith('Found') ? 0 : sourceSmoothing(source, s),
+      enabled: true,
+    };
+  }
+  if (!Object.hasOwn(parameterSources, p.id)) return;
 
   const source = parameterSources[p.id];
 
@@ -854,6 +938,7 @@ export function normalizedFace(face: Partial<Face>, s: Settings): Partial<Record
       'Y',
       'Z',
       'Angle',
+      'PalmFacing',
       'Open',
       'Thumb',
       'Index',
@@ -863,7 +948,7 @@ export function normalizedFace(face: Partial<Face>, s: Settings): Partial<Record
     ] as const) {
       const value = face[`hand${side}${part}`];
       if (!Number.isFinite(value)) continue;
-      const signed = ['X', 'Y', 'Z', 'Angle'].includes(part);
+      const signed = ['X', 'Y', 'Z', 'Angle', 'PalmFacing'].includes(part);
       values[`hand${target}${part}`] = clamp(
         value! * (part === 'X' || part === 'Angle' ? mirror : 1),
         signed ? -1 : 0,
@@ -875,6 +960,23 @@ export function normalizedFace(face: Partial<Face>, s: Settings): Partial<Record
   for (const key of ['bodyYaw', 'bodyPitch', 'bodyRoll'] as const)
     if (Number.isFinite(face[key]))
       values[key] = angle(face[key]!, neutral[key] ?? 0) * (key === 'bodyPitch' ? 1 : mirror);
+  for (const [key, mirrored] of [
+    ['shoulderShrugLeft', 'shoulderShrugRight'],
+    ['shoulderShrugRight', 'shoulderShrugLeft'],
+  ] as const) {
+    const height = face[key];
+    const baseline = neutral[key];
+    if (height !== undefined && baseline !== undefined && Number.isFinite(height - baseline))
+      values[s.motionMirror ? mirrored : key] = height - baseline;
+  }
+  for (const [left, right] of [
+    ['shoulderAngleLeft', 'shoulderAngleRight'],
+    ['elbowAngleLeft', 'elbowAngleRight'],
+    ['wristAngleLeft', 'wristAngleRight'],
+  ] as const) {
+    if (Number.isFinite(face[left])) values[s.motionMirror ? right : left] = face[left];
+    if (Number.isFinite(face[right])) values[s.motionMirror ? left : right] = face[right];
+  }
   for (const [left, right] of [
     ['armLeft', 'armRight'],
     ['elbowLeft', 'elbowRight'],
@@ -923,12 +1025,14 @@ export class FaceMapper {
   private current: Record<string, number> = {};
   private elapsed = 0;
   private depthNeutral?: number;
+  private wristFacing: Partial<Record<FaceKey, number>> = {};
   depthScale = 1;
 
   reset() {
     this.current = {};
     this.elapsed = 0;
     this.depthNeutral = undefined;
+    this.wristFacing = {};
     this.depthScale = 1;
   }
 
@@ -972,6 +1076,17 @@ export class FaceMapper {
       if (!mapping?.enabled) continue;
 
       let value = mapping.source === 'breath' ? breath : values?.[mapping.source];
+      if (!custom && value !== undefined && Object.hasOwn(wristFacingSources, p.id)) {
+        const key = wristFacingSources[p.id as keyof typeof wristFacingSources];
+        const facing = values?.[key];
+        if (
+          facing !== undefined &&
+          (Math.abs(facing) >= 0.15 || this.wristFacing[key] === undefined)
+        ) {
+          this.wristFacing[key] = facing > 0 ? -1 : 1;
+        }
+        value *= this.wristFacing[key] ?? 1;
+      }
       const missingSource = value === undefined;
       if (value === undefined && values && !custom && Object.hasOwn(bodyFallback, mapping.source)) {
         const head = values[bodyFallback[mapping.source as keyof typeof bodyFallback]];
@@ -1008,7 +1123,7 @@ export class FaceMapper {
         continue;
       }
       if (value !== undefined) {
-        if (!custom && !unipolar(mapping.source))
+        if (!custom && !unipolar(mapping.source) && !Object.hasOwn(armRigInputs, p.id))
           target =
             p.default +
             value * (value >= 0 ? mapping.outputMax - p.default : p.default - mapping.outputMin);

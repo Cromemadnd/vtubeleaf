@@ -6,6 +6,7 @@ export type HandSignals = {
   handLeftY?: number;
   handLeftZ?: number;
   handLeftAngle?: number;
+  handLeftPalmFacing?: number;
   handLeftOpen?: number;
   handLeftThumb?: number;
   handLeftIndex?: number;
@@ -17,6 +18,7 @@ export type HandSignals = {
   handRightY?: number;
   handRightZ?: number;
   handRightAngle?: number;
+  handRightPalmFacing?: number;
   handRightOpen?: number;
   handRightThumb?: number;
   handRightIndex?: number;
@@ -32,6 +34,7 @@ export const handSources: Record<keyof HandSignals, Key> = {
   handLeftY: 'face.handLeftY',
   handLeftZ: 'face.handLeftZ',
   handLeftAngle: 'face.handLeftAngle',
+  handLeftPalmFacing: 'face.handLeftPalmFacing',
   handLeftOpen: 'face.handLeftOpen',
   handLeftThumb: 'face.handLeftThumb',
   handLeftIndex: 'face.handLeftIndex',
@@ -43,6 +46,7 @@ export const handSources: Record<keyof HandSignals, Key> = {
   handRightY: 'face.handRightY',
   handRightZ: 'face.handRightZ',
   handRightAngle: 'face.handRightAngle',
+  handRightPalmFacing: 'face.handRightPalmFacing',
   handRightOpen: 'face.handRightOpen',
   handRightThumb: 'face.handRightThumb',
   handRightIndex: 'face.handRightIndex',
@@ -89,10 +93,28 @@ function sideOf(category: Category | undefined): Side | undefined {
   if (name === 'right') return 'Right';
 }
 
+// Same camera-axis convention as the Android tracker: palm -1, back +1.
+function palmFacing(points: readonly Point[], side: Side, aspect: number) {
+  const vector = (a: number, b: number) => ({
+    x: (points[a].x - points[b].x) * aspect,
+    y: points[a].y - points[b].y,
+    z: ((points[a].z ?? 0) - (points[b].z ?? 0)) * aspect,
+  });
+  const across = vector(5, 17);
+  const along = vector(9, 0);
+  const x = across.y * along.z - across.z * along.y;
+  const y = across.z * along.x - across.x * along.z;
+  const z = across.x * along.y - across.y * along.x;
+  const length = Math.hypot(x, y, z);
+  if (length > 0 && Number.isFinite(length))
+    return clamp((side === 'Left' ? -z : z) / length, -1, 1);
+}
+
 function signalsFor(
   side: Side,
   normalized: readonly Point[],
   geometry: readonly Point[],
+  aspect: number,
 ): HandSignals {
   const palm = [0, 5, 9, 13, 17].map((index) => normalized[index]);
   const centerX = palm.reduce((sum, point) => sum + point.x, 0) / palm.length;
@@ -107,6 +129,7 @@ function signalsFor(
     Little: finger(geometry, 17, 18, 19, 20),
   };
   const prefix = `hand${side}`;
+  const facing = palmFacing(geometry, side, aspect);
   return {
     [`${prefix}Found`]: 1,
     [`${prefix}X`]: clamp((centerX - 0.5) * 2, -1, 1),
@@ -114,6 +137,7 @@ function signalsFor(
     // MediaPipe's hand Z is wrist-relative, so apparent palm size is the usable camera-depth cue.
     [`${prefix}Z`]: clamp((distance(wrist, middle) - 0.2) * 5, -1, 1),
     [`${prefix}Angle`]: clamp(Math.atan2(middle.x - wrist.x, wrist.y - middle.y) / Math.PI, -1, 1),
+    ...(facing === undefined ? {} : { [`${prefix}PalmFacing`]: facing }),
     [`${prefix}Open`]: Object.values(fingers).reduce((sum, value) => sum + value, 0) / 5,
     ...Object.fromEntries(
       Object.entries(fingers).map(([name, value]) => [`${prefix}${name}`, value]),
@@ -125,6 +149,7 @@ export function fromHands(
   landmarks: readonly (readonly Point[])[],
   worldLandmarks: readonly (readonly Point[])[],
   handedness: readonly (readonly Category[])[],
+  aspect = 1,
 ): HandSignals {
   const output: HandSignals = { handLeftFound: 0, handRightFound: 0 };
   const confidence: Partial<Record<Side, number>> = {};
@@ -135,7 +160,8 @@ export function fromHands(
     if (!side || !validHand(normalized) || (confidence[side] ?? -1) >= category.score!) continue;
     const world = worldLandmarks[index];
     const geometry = validHand(world) ? world : normalized;
-    Object.assign(output, signalsFor(side, normalized, geometry));
+    delete output[`hand${side}PalmFacing`];
+    Object.assign(output, signalsFor(side, normalized, geometry, geometry === world ? 1 : aspect));
     confidence[side] = category.score!;
   }
   return output;

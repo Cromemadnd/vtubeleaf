@@ -391,13 +391,17 @@ export function App() {
         ? active
           ? t('app.nvidiaExperimental')
           : t('app.nvidiaDisconnected')
-        : s.engine === 'openseeface'
+        : s.engine === 'coreml'
           ? active
-            ? t('app.osfReceiving')
-            : t('app.osfDisconnected')
-          : active
-            ? t('app.cameraInUse')
-            : t('app.cameraNotInUse');
+            ? t('app.engineCoreml')
+            : t('app.coremlDisconnected')
+          : s.engine === 'openseeface'
+            ? active
+              ? t('app.osfReceiving')
+              : t('app.osfDisconnected')
+            : active
+              ? t('app.cameraInUse')
+              : t('app.cameraNotInUse');
   const openLibraryButton = (
     <Button
       variant="ghost"
@@ -717,6 +721,46 @@ export function App() {
                 onChange={(value) => set('handTracking', value)}
                 note={active ? view.handStatus : t('app.handTrackingNote')}
               />
+            </div>
+            <div id="coreml-options" hidden={s.engine !== 'coreml'}>
+              <p className="hint">{t('app.coremlIntro')}</p>
+              <label htmlFor="coreml-camera">{t('app.cameraIndex')}</label>
+              <Input
+                id="coreml-camera"
+                type="number"
+                min={0}
+                max={32}
+                disabled={active || !view.ready}
+                value={s.camera}
+                onChange={(e) =>
+                  set('camera', Math.max(0, Math.min(32, Number(e.target.value) || 0)))
+                }
+              />
+              <Toggle
+                id="coreml-upper-body"
+                label={t('app.upperBody')}
+                checked={s.upperBody}
+                disabled={active || !view.ready}
+                onChange={(value) => set('upperBody', value)}
+                note={t('app.upperBodyNote')}
+              />
+              <p className="hint" aria-live="polite">
+                {view.tracking === 'running'
+                  ? view.bodyStatus
+                  : s.upperBody
+                    ? t('app.upperBodyIdle')
+                    : t('app.faceOnly')}
+              </p>
+              <Toggle
+                id="coreml-hand-tracking"
+                label={t('app.handTracking')}
+                checked={s.handTracking}
+                disabled={active || !view.ready}
+                onChange={(value) => set('handTracking', value)}
+                note={active ? view.handStatus : t('app.handTrackingNote')}
+              />
+            </div>
+            <div hidden={s.engine !== 'mediapipe' && s.engine !== 'coreml'}>
               <Toggle
                 id="show-preview"
                 label={t('app.showTrackingPreview')}
@@ -731,6 +775,7 @@ export function App() {
                   autoPlay
                   muted
                   playsInline
+                  hidden={s.engine !== 'mediapipe'}
                   className={`${active && s.previewCamera ? 'preview-enabled' : ''}${s.previewMirror ? ' mirrored' : ''}`}
                 />
                 <canvas
@@ -1165,6 +1210,11 @@ export function App() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="mediapipe">{t('app.engineMediapipe')}</SelectItem>
+                  {(/Mac/.test(navigator.platform) || s.engine === 'coreml') && (
+                    <SelectItem value="coreml" disabled={!/Mac/.test(navigator.platform)}>
+                      {t('app.engineCoreml')}
+                    </SelectItem>
+                  )}
                   <SelectItem value="openseeface">{t('app.engineOpenSeeFace')}</SelectItem>
                   <SelectItem value="phone">{t('app.enginePhone')}</SelectItem>
                   {(/Win/.test(navigator.platform) || s.engine === 'nvidia') && (

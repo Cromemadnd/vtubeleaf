@@ -3,6 +3,7 @@ export default {
   'face.handLeftX': 'Main gauche gauche/droite',
   'face.handLeftY': 'Main gauche haut/bas',
   'face.handLeftZ': 'Main gauche près/loin',
+  'face.handLeftPalmFacing': 'Orientation de la paume gauche',
   'face.handLeftAngle': 'Rotation de la main gauche',
   'face.handLeftOpen': 'Ouverture de la main gauche',
   'face.handLeftThumb': 'Pouce gauche',
@@ -14,6 +15,7 @@ export default {
   'face.handRightX': 'Main droite gauche/droite',
   'face.handRightY': 'Main droite haut/bas',
   'face.handRightZ': 'Main droite près/loin',
+  'face.handRightPalmFacing': 'Orientation de la paume droite',
   'face.handRightAngle': 'Rotation de la main droite',
   'face.handRightOpen': 'Ouverture de la main droite',
   'face.handRightThumb': 'Pouce droit',
@@ -43,6 +45,14 @@ export default {
   'face.bodyYaw': 'Rotation du corps gauche/droite',
   'face.bodyPitch': 'Inclinaison du corps avant/arrière',
   'face.bodyRoll': 'Inclinaison latérale du corps',
+  'face.shoulderShrugLeft': 'Haussement de l’épaule gauche',
+  'face.shoulderShrugRight': 'Haussement de l’épaule droite',
+  'face.shoulderAngleLeft': 'Angle de l’épaule gauche (°)',
+  'face.shoulderAngleRight': 'Angle de l’épaule droite (°)',
+  'face.elbowAngleLeft': 'Angle du coude gauche (°)',
+  'face.elbowAngleRight': 'Angle du coude droit (°)',
+  'face.wristAngleLeft': 'Angle du poignet gauche (°)',
+  'face.wristAngleRight': 'Angle du poignet droit (°)',
   'face.armLeft': 'Levée du bras gauche',
   'face.armRight': 'Levée du bras droit',
   'face.elbowLeft': 'Flexion du coude gauche',
@@ -255,6 +265,10 @@ export default {
   'app.engineAndCapture': 'Moteur de suivi et capture',
   'app.trackingEngine': 'Moteur de suivi',
   'app.engineMediapipe': 'MediaPipe · Par défaut',
+  'app.engineCoreml': 'Core ML ANE · Apple Silicon',
+  'app.coremlIntro':
+    'Exécute le suivi Core ML local sur Apple Silicon (corps ProbPose, mains RTMDet + 3D et coude IK 3D).',
+  'app.coremlDisconnected': 'Core ML ANE non démarré',
   'app.engineOpenSeeFace': 'OpenSeeFace · Alternative',
   'app.captureResolution': 'Résolution de capture',
   'app.powerSaving': 'Économie d’énergie',
@@ -519,6 +533,8 @@ export default {
     'Le processus de suivi OpenSeeFace s’est arrêté. Vérifiez la caméra et réessayez.',
   'tracker.phoneStopped':
     'La liaison avec le téléphone s’est arrêtée de façon inattendue. Relancez le suivi.',
+  'tracker.coremlStopped':
+    'Le suivi Core ML s’est arrêté de manière inattendue. Relancez le suivi.',
   'tracker.phoneFailed':
     'Impossible d’ouvrir la liaison avec le téléphone. Vérifiez que le pare-feu autorise VTubeLeaf, puis réessayez.',
   'tracker.noCameraApi':

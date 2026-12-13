@@ -3,6 +3,7 @@ export default {
   'face.handLeftX': 'Mano izquierda izq./der.',
   'face.handLeftY': 'Mano izquierda arriba/abajo',
   'face.handLeftZ': 'Mano izquierda cerca/lejos',
+  'face.handLeftPalmFacing': 'Orientación de la palma izquierda',
   'face.handLeftAngle': 'Rotación de la mano izquierda',
   'face.handLeftOpen': 'Apertura de la mano izquierda',
   'face.handLeftThumb': 'Pulgar izquierdo',
@@ -14,6 +15,7 @@ export default {
   'face.handRightX': 'Mano derecha izq./der.',
   'face.handRightY': 'Mano derecha arriba/abajo',
   'face.handRightZ': 'Mano derecha cerca/lejos',
+  'face.handRightPalmFacing': 'Orientación de la palma derecha',
   'face.handRightAngle': 'Rotación de la mano derecha',
   'face.handRightOpen': 'Apertura de la mano derecha',
   'face.handRightThumb': 'Pulgar derecho',
@@ -43,6 +45,14 @@ export default {
   'face.bodyYaw': 'Giro del cuerpo izq./der.',
   'face.bodyPitch': 'Inclinación del cuerpo adelante/atrás',
   'face.bodyRoll': 'Inclinación lateral del cuerpo',
+  'face.shoulderShrugLeft': 'Elevación del hombro izquierdo',
+  'face.shoulderShrugRight': 'Elevación del hombro derecho',
+  'face.shoulderAngleLeft': 'Ángulo del hombro izquierdo (°)',
+  'face.shoulderAngleRight': 'Ángulo del hombro derecho (°)',
+  'face.elbowAngleLeft': 'Ángulo del codo izquierdo (°)',
+  'face.elbowAngleRight': 'Ángulo del codo derecho (°)',
+  'face.wristAngleLeft': 'Ángulo de la muñeca izquierda (°)',
+  'face.wristAngleRight': 'Ángulo de la muñeca derecha (°)',
   'face.armLeft': 'Elevación del brazo izquierdo',
   'face.armRight': 'Elevación del brazo derecho',
   'face.elbowLeft': 'Flexión del codo izquierdo',
@@ -255,6 +265,10 @@ export default {
   'app.engineAndCapture': 'Motor de seguimiento y captura',
   'app.trackingEngine': 'Motor de seguimiento',
   'app.engineMediapipe': 'MediaPipe · Predeterminado',
+  'app.engineCoreml': 'Core ML ANE · Apple Silicon',
+  'app.coremlIntro':
+    'Ejecuta seguimiento Core ML local en Apple Silicon (cuerpo ProbPose, manos RTMDet + 3D y codo IK 3D).',
+  'app.coremlDisconnected': 'Core ML ANE sin iniciar',
   'app.engineOpenSeeFace': 'OpenSeeFace · Alternativa',
   'app.captureResolution': 'Resolución de captura',
   'app.powerSaving': 'Ahorro de energía',
@@ -518,6 +532,8 @@ export default {
     'El proceso de seguimiento de OpenSeeFace se cerró. Revisa la cámara e inténtalo de nuevo.',
   'tracker.phoneStopped':
     'El enlace con el teléfono se detuvo de forma inesperada. Inicia el seguimiento otra vez.',
+  'tracker.coremlStopped':
+    'El seguimiento Core ML se detuvo inesperadamente. Inicia el seguimiento de nuevo.',
   'tracker.phoneFailed':
     'No se pudo abrir el enlace con el teléfono. Comprueba que el cortafuegos permita VTubeLeaf e inténtalo de nuevo.',
   'tracker.noCameraApi':

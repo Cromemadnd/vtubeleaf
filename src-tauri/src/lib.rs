@@ -1,5 +1,6 @@
 mod assets;
 mod camera;
+mod coreml;
 mod downloads;
 mod locale;
 #[cfg(any(target_os = "linux", windows, test))]
@@ -632,6 +633,70 @@ async fn stop_nvidia(window: WebviewWindow, app: tauri::AppHandle) -> Result<(),
     stop_openseeface(window, app).await
 }
 
+#[tauri::command]
+async fn start_coreml(
+    window: WebviewWindow,
+    app: tauri::AppHandle,
+    camera: u32,
+    fps: u32,
+    body_fps: u32,
+    hand_fps: u32,
+    upper_body: bool,
+    hand_tracking: bool,
+) -> Result<(), String> {
+    require_main(&window)?;
+    if !cfg!(target_os = "macos") {
+        return Err(locale::text([
+            "Core ML ANE tracking is only available on macOS",
+            "Core ML ANE 追踪仅支持 macOS",
+            "Core ML ANE トラッキングは macOS のみ対応しています",
+            "El seguimiento Core ML ANE solo está disponible en macOS",
+            "Le suivi Core ML ANE n’est disponible que sur macOS",
+        ])
+        .into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let mut active = state
+            .tracker
+            .lock()
+            .map_err(|_| locale::text(TRACKER_UNAVAILABLE))?;
+        active.take();
+        let events = app.clone();
+        let errors = app.clone();
+        *active = Some(Box::new(coreml::Tracker::start(
+            camera,
+            fps,
+            body_fps,
+            hand_fps,
+            upper_body,
+            hand_tracking,
+            move |frame| {
+                let _ = events.emit_to("main", "coreml-frame", frame);
+            },
+            move |error| {
+                let _ = errors.emit_to("main", "coreml-error", error);
+            },
+        )?));
+        Ok(())
+    })
+    .await
+    .map_err(|_| {
+        locale::text([
+            "Starting Core ML tracking was interrupted",
+            "Core ML 启动任务中断",
+            "Core ML トラッキングの起動が中断されました",
+            "Se interrumpió el inicio del seguimiento Core ML",
+            "Le démarrage du suivi Core ML a été interrompu",
+        ])
+    })?
+}
+
+#[tauri::command]
+async fn stop_coreml(window: WebviewWindow, app: tauri::AppHandle) -> Result<(), String> {
+    stop_openseeface(window, app).await
+}
+
 /// Opens the LAN receiver for the phone companion and shows a new pairing code. Calling it again
 /// ends the current phone session (its code and credentials) and issues a fresh code.
 #[tauri::command]
@@ -765,6 +830,8 @@ pub fn run() {
             stop_openseeface,
             start_nvidia,
             stop_nvidia,
+            start_coreml,
+            stop_coreml,
             start_phone,
             stop_phone,
             obs::obs_start,

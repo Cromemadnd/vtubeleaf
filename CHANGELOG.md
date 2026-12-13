@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### Added
+
+- "Tracking engine" on macOS adds "Core ML ANE · Apple Silicon" for local Apple Neural Engine face, upper-body and hand tracking.
+- CopartiperLancity shows the palm or back of each hand as you turn it toward the camera.
+- When an elbow leaves the frame, MediaPipe can estimate its position from the tracked wrist and arm lengths measured while the arm was visible.
+- Skeleton Model, CopartiperLancity, and rigs with the same parameter names now respond to arm, wrist, and finger tracking with automatic mappings.
+- Map separate left and right shoulder, elbow and wrist angles to your model when using MediaPipe. Wrist angles also require hand tracking.
+
+### Fixed
+
+- Wrist tracking keeps its range when the hand turns edge-on or a cropped elbow needs a reach-limited estimate. Upper-body motion has separate smoothing.
+- CopartiperLancity bends its wrists in the same direction whether the palm or back of the hand faces the camera.
+- CopartiperLancity follows each shoulder shrug after neutral calibration, and elbow bends follow the direction authored in the model.
+
 ## v1.3.1 · 2026-10-19
 
 - Maintenance release.

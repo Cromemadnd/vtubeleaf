@@ -6,6 +6,7 @@ import type {
   NormalizedLandmark,
   PoseLandmarker,
 } from '@mediapipe/tasks-vision';
+import { projectedArmAngles, type ArmGeometryHistory } from './arm-angles.ts';
 import { fromHands, type HandSignals } from './hands.ts';
 import { fromNvidia } from './nvidia.ts';
 import { t } from './i18n.ts';
@@ -20,6 +21,15 @@ import {
   type Settings,
   type UpperBody,
 } from './state.ts';
+
+type CoremlPreview = {
+  aspect: number;
+  face?: [number, number][];
+  pose?: Record<string, [number, number]>;
+  hands?: ([number, number] | null)[][];
+  forearms?: [[number, number], [number, number]][];
+  estimated?: [[number, number], [number, number]][];
+};
 
 /** When pose and hand inference are next due, and which goes first when both are due. */
 export type PoseHandDue = { pose: number; hand: number; handFirst: boolean };
@@ -62,6 +72,8 @@ export class Tracker {
   private hand?: HandLandmarker;
   private body: UpperBody = {};
   private hands?: HandSignals;
+  private armHistory: ArmGeometryHistory = [];
+  private armPose: NormalizedLandmark[] = [];
   private poseLandmarks: NormalizedLandmark[] = [];
   private handLandmarks: NormalizedLandmark[][] = [];
   private due: PoseHandDue = { pose: -Infinity, hand: -Infinity, handFirst: false };
@@ -105,13 +117,13 @@ export class Tracker {
     this.engine = s.engine;
     this.paused = false;
     this.bodyStatus =
-      s.engine !== 'mediapipe'
+      s.engine !== 'mediapipe' && s.engine !== 'coreml'
         ? t('tracker.bodyFaceOnly')
         : s.upperBody
           ? t('tracker.bodyPending')
           : t('tracker.bodyOff');
     this.handStatus =
-      s.engine !== 'mediapipe'
+      s.engine !== 'mediapipe' && s.engine !== 'coreml'
         ? t('tracker.handUnsupported')
         : s.handTracking
           ? t('tracker.handPending')
@@ -123,12 +135,39 @@ export class Tracker {
       if (s.engine !== 'mediapipe') {
         const engine = s.engine;
         const unlisten = await listen<unknown>(`${engine}-frame`, (event) => {
-          const face =
-            engine === 'nvidia'
-              ? fromNvidia(event.payload)
-              : isFace(event.payload)
-                ? event.payload
-                : null;
+          let face: Partial<Face> | null = null;
+          if (engine === 'nvidia') {
+            face = fromNvidia(event.payload);
+          } else if (engine === 'coreml') {
+            if (
+              event.payload &&
+              typeof event.payload === 'object' &&
+              !Array.isArray(event.payload)
+            ) {
+              const { _preview, ...incoming } = event.payload as Partial<Face> & {
+                _preview?: CoremlPreview;
+              };
+              face = incoming;
+              if (_preview && generation === this.generation && !this.paused)
+                this.drawCoremlPreview(_preview);
+              if (s.upperBody) {
+                this.bodyStatus =
+                  incoming.shoulderAngleLeft !== undefined ||
+                  incoming.shoulderAngleRight !== undefined ||
+                  incoming.bodyRoll !== undefined
+                    ? t('tracker.bodyFound')
+                    : t('tracker.shouldersNotSeen');
+              }
+              if (s.handTracking) {
+                this.handStatus =
+                  incoming.handLeftFound || incoming.handRightFound
+                    ? t('tracker.handsFound')
+                    : t('tracker.handsNotSeen');
+              }
+            }
+          } else if (isFace(event.payload)) {
+            face = event.payload;
+          }
           if (generation === this.generation && !this.paused && face) this.receive(face);
         });
         if (generation !== this.generation) {
@@ -149,7 +188,9 @@ export class Tracker {
                 ? event.payload
                 : engine === 'phone'
                   ? t('tracker.phoneStopped')
-                  : t('tracker.openSeeFaceExited'),
+                  : engine === 'coreml'
+                    ? t('tracker.coremlStopped')
+                    : t('tracker.openSeeFaceExited'),
           );
         });
         if (generation !== this.generation) {
@@ -173,13 +214,22 @@ export class Tracker {
                     }
                   : engine === 'phone'
                     ? {}
-                    : {
-                        port: s.port,
-                        mode: s.openseefaceMode,
-                        camera: s.camera,
-                        pythonPath: s.pythonPath || null,
-                        scriptPath: s.scriptPath || null,
-                      },
+                    : engine === 'coreml'
+                      ? {
+                          camera: s.camera,
+                          fps: s.trackingFps,
+                          bodyFps: s.bodyFps,
+                          handFps: s.handFps,
+                          upperBody: s.upperBody,
+                          handTracking: s.handTracking,
+                        }
+                      : {
+                          port: s.port,
+                          mode: s.openseefaceMode,
+                          camera: s.camera,
+                          pythonPath: s.pythonPath || null,
+                          scriptPath: s.scriptPath || null,
+                        },
               );
           });
         await this.nativeOperation;
@@ -457,7 +507,8 @@ export class Tracker {
         if (this.pose && due.pose) {
           try {
             const pose = this.pose.detectForVideo(input.canvas, started);
-            this.body = fromPose(pose.landmarks[0] ?? [], pose.worldLandmarks[0] ?? []);
+            this.armPose = pose.landmarks[0] ?? [];
+            this.body = fromPose(this.armPose, pose.worldLandmarks[0] ?? []);
             this.poseLandmarks = this.body.bodyYaw === undefined ? [] : pose.landmarks[0];
             this.bodyStatus =
               this.body.bodyYaw === undefined
@@ -469,6 +520,8 @@ export class Tracker {
             this.pose.close();
             this.pose = undefined;
             this.body = {};
+            this.armHistory = [];
+            this.armPose = [];
             this.poseLandmarks = [];
             this.bodyStatus = t('tracker.bodyInterrupted');
           }
@@ -476,7 +529,12 @@ export class Tracker {
         if (this.hand && due.hand) {
           try {
             const result = this.hand.detectForVideo(input.canvas, started);
-            this.hands = fromHands(result.landmarks, result.worldLandmarks, result.handedness);
+            this.hands = fromHands(
+              result.landmarks,
+              result.worldLandmarks,
+              result.handedness,
+              input.canvas.width / input.canvas.height,
+            );
             this.handLandmarks = result.landmarks;
             this.handStatus =
               this.hands.handLeftFound || this.hands.handRightFound
@@ -490,8 +548,15 @@ export class Tracker {
             this.handStatus = t('tracker.handInterrupted');
           }
         }
-        if (face || this.body.bodyYaw !== undefined || this.hands)
-          this.receive({ ...face, ...this.body, ...this.hands });
+        const angles = projectedArmAngles(
+          this.armPose,
+          this.handLandmarks,
+          input.canvas.width / input.canvas.height,
+          result.faceLandmarks[0]?.[152],
+          this.armHistory,
+        );
+        if (face || this.body.bodyYaw !== undefined || this.hands || Object.keys(angles).length)
+          this.receive({ ...face, ...this.body, ...this.hands, ...angles });
         this.lastDetection = performance.now() - started;
         this.drawPreview?.(result.faceLandmarks[0] ?? []);
       }
@@ -519,6 +584,8 @@ export class Tracker {
       this.clearPreview();
       this.body = {};
       this.hands = undefined;
+      this.armHistory = [];
+      this.armPose = [];
       this.poseLandmarks = [];
       this.handLandmarks = [];
       this.due.pose = this.due.hand = -Infinity;
@@ -528,6 +595,123 @@ export class Tracker {
   private clearPreview() {
     const canvas = this.preview;
     if (canvas) canvas.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
+  }
+
+  private drawCoremlPreview(data: CoremlPreview) {
+    const canvas = this.preview;
+    if (!canvas) return;
+    if (!canvas.getClientRects().length) return;
+    const aspect = Number.isFinite(data.aspect) && data.aspect > 0 ? data.aspect : 16 / 9;
+    const targetW = 640;
+    const targetH = Math.max(240, Math.round(targetW / aspect));
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+    }
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const w = canvas.width;
+    const h = canvas.height;
+
+    if (Array.isArray(data.face) && data.face.length) {
+      ctx.beginPath();
+      for (const [x, y] of data.face) {
+        ctx.moveTo(x * w + 1.5, y * h);
+        ctx.arc(x * w, y * h, 1.5, 0, 2 * Math.PI);
+      }
+      ctx.fillStyle = '#6ee7b7';
+      ctx.fill();
+    }
+
+    const pose = data.pose ?? {};
+    const poseEdges: [string, string][] = [
+      ['11', '12'],
+      ['11', '13'],
+      ['12', '14'],
+      ['11', '23'],
+      ['12', '24'],
+      ['23', '24'],
+    ];
+    ctx.beginPath();
+    for (const [a, b] of poseEdges) {
+      const pa = pose[a];
+      const pb = pose[b];
+      if (!pa || !pb) continue;
+      ctx.moveTo(pa[0] * w, pa[1] * h);
+      ctx.lineTo(pb[0] * w, pb[1] * h);
+    }
+    for (const seg of data.forearms ?? []) {
+      ctx.moveTo(seg[0][0] * w, seg[0][1] * h);
+      ctx.lineTo(seg[1][0] * w, seg[1][1] * h);
+    }
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    ctx.beginPath();
+    for (const pt of Object.values(pose)) {
+      ctx.moveTo(pt[0] * w + 3.5, pt[1] * h);
+      ctx.arc(pt[0] * w, pt[1] * h, 3.5, 0, 2 * Math.PI);
+    }
+    ctx.fillStyle = '#fbbf24';
+    ctx.fill();
+
+    if (Array.isArray(data.estimated) && data.estimated.length) {
+      ctx.beginPath();
+      for (const seg of data.estimated) {
+        ctx.moveTo(seg[0][0] * w, seg[0][1] * h);
+        ctx.lineTo(seg[1][0] * w, seg[1][1] * h);
+      }
+      ctx.strokeStyle = '#3b82f6';
+      ctx.lineWidth = 3.5;
+      ctx.stroke();
+    }
+
+    const handEdges: [number, number][] = [
+      [0, 1],
+      [1, 2],
+      [2, 3],
+      [3, 4],
+      [0, 5],
+      [5, 6],
+      [6, 7],
+      [7, 8],
+      [5, 9],
+      [9, 10],
+      [10, 11],
+      [11, 12],
+      [9, 13],
+      [13, 14],
+      [14, 15],
+      [15, 16],
+      [13, 17],
+      [17, 18],
+      [18, 19],
+      [19, 20],
+      [0, 17],
+    ];
+    for (const hand of data.hands ?? []) {
+      ctx.beginPath();
+      for (const [a, b] of handEdges) {
+        const pa = hand[a];
+        const pb = hand[b];
+        if (!pa || !pb) continue;
+        ctx.moveTo(pa[0] * w, pa[1] * h);
+        ctx.lineTo(pb[0] * w, pb[1] * h);
+      }
+      ctx.strokeStyle = '#60a5fa';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.beginPath();
+      for (const pt of hand) {
+        if (!pt) continue;
+        ctx.moveTo(pt[0] * w + 2, pt[1] * h);
+        ctx.arc(pt[0] * w, pt[1] * h, 2, 0, 2 * Math.PI);
+      }
+      ctx.fillStyle = '#93c5fd';
+      ctx.fill();
+    }
   }
 
   async stop() {
@@ -553,6 +737,8 @@ export class Tracker {
     this.hand = undefined;
     this.body = {};
     this.hands = undefined;
+    this.armHistory = [];
+    this.armPose = [];
     this.poseLandmarks = [];
     this.handLandmarks = [];
     this.due.pose = this.due.hand = -Infinity;
