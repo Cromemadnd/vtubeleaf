@@ -7,7 +7,7 @@ use std::{
 };
 
 pub const DEFAULT_MODEL_BASE_URL: &str =
-    "https://github.com/moonrailgun/vtubeleaf/releases/download/native-models-v1";
+    "https://github.com/Cromemadnd/vtubeleaf/releases/download/native-models-v1";
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]

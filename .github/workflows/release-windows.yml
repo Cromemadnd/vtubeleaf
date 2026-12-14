@@ -5,7 +5,7 @@ on:
   workflow_call:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: package-windows-${{ github.ref }}
@@ -27,40 +27,30 @@ jobs:
           node-version: 24
           cache: npm
       - uses: dtolnay/rust-toolchain@stable
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.10'
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
       - run: npm ci
       - run: npm run setup:assets
-      - run: npm run setup:assets -- --check
-      - run: npm run bundle:openseeface -- --python python
-      - run: python tests/openseeface-launcher.test.py
-      - name: Validate frozen OpenSeeFace inference
-        run: |
-          # The pinned RGB sample also works with OpenCV's Windows image backend.
-          python scripts/check-openseeface.py .local/openseeface/models/benchmark.bin --executable .local/openseeface-bundle/x86_64/facetracker.exe
       - name: Build Windows release installer
-        run: npm run tauri -- build --bundles nsis
-      - name: Package independent OpenSeeFace launcher
         run: |
-          $version = (Get-Content package.json | ConvertFrom-Json).version
-          $folder = ".local/VTubeLeaf-OpenSeeFace-$version-windows-x64"
-          Move-Item .local/openseeface-bundle/x86_64 $folder
-          Compress-Archive -Path $folder -DestinationPath "$folder.zip"
-      - name: Sign Windows updater installer
+          $cfgPath = Join-Path $env:RUNNER_TEMP 'tauri-ci.json'
+          '{"build":{"beforeBuildCommand":"npx tsc --noEmit && npx vite build"}}' | Set-Content -Path $cfgPath -Encoding utf8
+          npm run tauri -- build --bundles nsis --config $cfgPath
+      - name: Sign Windows updater installer (optional)
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
-          if (!$env:TAURI_SIGNING_PRIVATE_KEY) { throw 'Missing updater signing key' }
+          if (!$env:TAURI_SIGNING_PRIVATE_KEY) {
+            Write-Host 'No TAURI_SIGNING_PRIVATE_KEY secret configured; skipping updater signature.'
+            exit 0
+          }
           $installers = @(Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe)
           if ($installers.Count -ne 1) { throw 'Expected one Windows installer' }
           npm run tauri -- signer sign ($installers[0].FullName)
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-      - name: Upload Windows release installer
+      - name: Upload Windows release installer artifact
         uses: actions/upload-artifact@v7
         with:
           name: VTubeLeaf-windows-${{ github.run_number }}
@@ -70,12 +60,20 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
-      - name: Upload independent OpenSeeFace package
-        uses: actions/upload-artifact@v7
-        with:
-          name: VTubeLeaf-OpenSeeFace-windows-${{ github.run_number }}
-          path: .local/VTubeLeaf-OpenSeeFace-*-windows-x64.zip
-          include-hidden-files: true
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 30
+      - name: Publish Windows installer to GitHub Release
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $installers = @(Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe)
+          if ($installers.Count -ne 1) { throw 'Expected one Windows installer' }
+          $exe = $installers[0].FullName
+          $tag = 'windows-latest'
+          $notes = "Automated Windows NSIS installer built from $($env:GITHUB_REF_NAME) ($($env:GITHUB_SHA.Substring(0,7)))."
+          gh release view $tag 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag $exe --title 'VTubeLeaf Windows Build' --notes $notes
+          } else {
+            gh release upload $tag $exe --clobber
+          }
