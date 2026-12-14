@@ -9,13 +9,13 @@ test('NVIDIA settings survive reload while invalid paths are discarded', () => {
     nvidiaPath: 'C:\\VTubeLeaf\\VTubeLeafNvidia.exe',
     nvidiaModelDir: 'C:\\ARSDK\\bin\\models',
   });
-  assert.equal(settings.engine, 'nvidia');
+  assert.equal(settings.engine, 'coreml');
   assert.equal(Reflect.get(settings, 'nvidiaPath'), 'C:\\VTubeLeaf\\VTubeLeafNvidia.exe');
   assert.equal(Reflect.get(settings, 'nvidiaModelDir'), 'C:\\ARSDK\\bin\\models');
   const invalid = readSettings({ nvidiaPath: {}, nvidiaModelDir: 'a'.repeat(4096) });
   assert.equal(Reflect.get(invalid, 'nvidiaPath'), '');
   assert.equal(Reflect.get(invalid, 'nvidiaModelDir'), '');
-  assert.equal(readSettings(null).engine, 'mediapipe');
+  assert.equal(readSettings(null).engine, 'coreml');
 });
 
 test('NVIDIA expressions, independent brows and quaternion use the existing face conventions', () => {

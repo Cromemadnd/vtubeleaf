@@ -116,292 +116,83 @@ export class Tracker {
     if (generation !== this.generation) return false;
     this.engine = s.engine;
     this.paused = false;
-    this.bodyStatus =
-      s.engine !== 'mediapipe' && s.engine !== 'coreml'
-        ? t('tracker.bodyFaceOnly')
-        : s.upperBody
-          ? t('tracker.bodyPending')
-          : t('tracker.bodyOff');
-    this.handStatus =
-      s.engine !== 'mediapipe' && s.engine !== 'coreml'
-        ? t('tracker.handUnsupported')
-        : s.handTracking
-          ? t('tracker.handPending')
-          : t('tracker.handOff');
+    this.bodyStatus = s.upperBody ? t('tracker.bodyPending') : t('tracker.bodyOff');
+    this.handStatus = s.handTracking ? t('tracker.handPending') : t('tracker.handOff');
     this.trackingFps = s.trackingFps;
     this.bodyFps = s.bodyFps;
     this.handFps = s.handFps;
     try {
-      if (s.engine !== 'mediapipe') {
-        const engine = s.engine;
-        const unlisten = await listen<unknown>(`${engine}-frame`, (event) => {
-          let face: Partial<Face> | null = null;
-          if (engine === 'nvidia') {
-            face = fromNvidia(event.payload);
-          } else if (engine === 'coreml') {
-            if (
-              event.payload &&
-              typeof event.payload === 'object' &&
-              !Array.isArray(event.payload)
-            ) {
-              const { _preview, ...incoming } = event.payload as Partial<Face> & {
-                _preview?: CoremlPreview;
-              };
-              face = incoming;
-              if (_preview && generation === this.generation && !this.paused)
-                this.drawCoremlPreview(_preview);
-              if (s.upperBody) {
-                this.bodyStatus =
-                  incoming.shoulderAngleLeft !== undefined ||
-                  incoming.shoulderAngleRight !== undefined ||
-                  incoming.bodyRoll !== undefined
-                    ? t('tracker.bodyFound')
-                    : t('tracker.shouldersNotSeen');
-              }
-              if (s.handTracking) {
-                this.handStatus =
-                  incoming.handLeftFound || incoming.handRightFound
-                    ? t('tracker.handsFound')
-                    : t('tracker.handsNotSeen');
-              }
-            }
-          } else if (isFace(event.payload)) {
-            face = event.payload;
+      const engine = s.engine;
+      const unlisten = await listen<unknown>('coreml-frame', (event) => {
+        let face: Partial<Face> | null = null;
+        if (
+          event.payload &&
+          typeof event.payload === 'object' &&
+          !Array.isArray(event.payload)
+        ) {
+          const { _preview, ...incoming } = event.payload as Partial<Face> & {
+            _preview?: CoremlPreview;
+          };
+          face = incoming;
+          if (_preview && generation === this.generation && !this.paused)
+            this.drawCoremlPreview(_preview);
+          if (s.upperBody) {
+            this.bodyStatus =
+              incoming.shoulderAngleLeft !== undefined ||
+              incoming.shoulderAngleRight !== undefined ||
+              incoming.bodyRoll !== undefined
+                ? t('tracker.bodyFound')
+                : t('tracker.shouldersNotSeen');
           }
-          if (generation === this.generation && !this.paused && face) this.receive(face);
-        });
-        if (generation !== this.generation) {
-          unlisten();
-          return false;
-        }
-        this.unlisten.push(unlisten);
-        const unlistenError = await listen<string>(`${engine}-error`, (event) => {
-          if (generation !== this.generation) return;
-          void this.stop().catch(() => {});
-          this.fail(
-            engine === 'nvidia'
-              ? t('tracker.nvidiaError', {
-                  message:
-                    typeof event.payload === 'string' ? event.payload : t('tracker.nvidiaCrashed'),
-                })
-              : typeof event.payload === 'string'
-                ? event.payload
-                : engine === 'phone'
-                  ? t('tracker.phoneStopped')
-                  : engine === 'coreml'
-                    ? t('tracker.coremlStopped')
-                    : t('tracker.openSeeFaceExited'),
-          );
-        });
-        if (generation !== this.generation) {
-          unlistenError();
-          return false;
-        }
-        this.unlisten.push(unlistenError);
-        this.nativeOperation = this.nativeOperation
-          .catch(() => {})
-          .then(() => {
-            if (generation === this.generation)
-              return invoke(
-                `start_${engine}`,
-                engine === 'nvidia'
-                  ? {
-                      executable: s.nvidiaPath,
-                      modelDir: s.nvidiaModelDir,
-                      camera: s.camera,
-                      fps: s.trackingFps,
-                      resolution: s.cameraResolution,
-                    }
-                  : engine === 'phone'
-                    ? {}
-                    : engine === 'coreml'
-                      ? {
-                          camera: s.camera,
-                          fps: s.trackingFps,
-                          bodyFps: s.bodyFps,
-                          handFps: s.handFps,
-                          upperBody: s.upperBody,
-                          handTracking: s.handTracking,
-                        }
-                      : {
-                          port: s.port,
-                          mode: s.openseefaceMode,
-                          camera: s.camera,
-                          pythonPath: s.pythonPath || null,
-                          scriptPath: s.scriptPath || null,
-                        },
-              );
-          });
-        await this.nativeOperation;
-      } else {
-        if (!navigator.mediaDevices?.getUserMedia) throw new Error(t('tracker.noCameraApi'));
-        // Load the models while the camera opens; a camera failure still wins over a model one.
-        const loading = this.loadMediaPipe(s, generation);
-        loading.catch(() => {});
-        const [width, height] =
-          s.cameraResolution === '1080p'
-            ? [1920, 1080]
-            : s.cameraResolution === '720p'
-              ? [1280, 720]
-              : [640, 360];
-        const stream = await openTrackingCamera(
-          s.deviceId,
-          {
-            width: { ideal: width },
-            height: { ideal: height },
-            frameRate: { ideal: s.trackingFps, max: s.trackingFps },
-          },
-          () => generation !== this.generation,
-        );
-        if (!stream) return false;
-        if (generation !== this.generation) {
-          stream.getTracks().forEach((track) => track.stop());
-          return false;
-        }
-        this.stream = stream;
-        const videoTrack = stream.getVideoTracks()[0];
-        this.cameraLabel = videoTrack.label || t('tracker.cameraNameUnavailable');
-        const actual = videoTrack.getSettings();
-        this.cameraFps = actual.frameRate ? Math.round(actual.frameRate) : Infinity;
-        this.cameraSettings = [
-          actual.width && actual.height ? `${actual.width}×${actual.height}` : '',
-          actual.frameRate ? `${Math.round(actual.frameRate)} FPS` : '',
-        ]
-          .filter(Boolean)
-          .join(' · ');
-        this.video.srcObject = stream;
-        videoTrack.addEventListener('ended', () => {
-          if (generation === this.generation) {
-            void this.stop();
-            this.fail(t('tracker.cameraDisconnected'));
+          if (s.handTracking) {
+            this.handStatus =
+              incoming.handLeftFound || incoming.handRightFound
+                ? t('tracker.handsFound')
+                : t('tracker.handsNotSeen');
           }
-        });
-        await this.video.play();
-        if (generation !== this.generation) return false;
-        const { FaceLandmarker, HandLandmarker } = await loading;
-        if (generation !== this.generation) return false;
-        const canvas = this.preview;
-        const context = canvas?.getContext('2d');
-        if (canvas && context) {
-          // The mesh lists each inner edge once per triangle, so twice. Stroked one by one, the
-          // two 0x66 layers added up to 0xa3; one path draws each edge once at that alpha instead.
-          const mesh = [
-            ...new Map(
-              FaceLandmarker.FACE_LANDMARKS_TESSELATION.map((edge) => [
-                Math.min(edge.start, edge.end) * 1000 + Math.max(edge.start, edge.end),
-                edge,
-              ]),
-            ).values(),
-          ];
-          // One path per set rather than ~2,700 separate strokes a frame.
-          const lines = (
-            points: NormalizedLandmark[],
-            connections: { start: number; end: number }[],
-            color: string,
-            lineWidth: number,
-          ) => {
-            context.beginPath();
-            for (const { start, end } of connections) {
-              const from = points[start];
-              const to = points[end];
-              if (!from || !to) continue;
-              context.moveTo(from.x * canvas.width, from.y * canvas.height);
-              context.lineTo(to.x * canvas.width, to.y * canvas.height);
-            }
-            context.strokeStyle = color;
-            context.lineWidth = lineWidth;
-            context.stroke();
-          };
-          // Filled and outlined at 1px, as MediaPipe's DrawingUtils draws landmarks.
-          const dots = (points: NormalizedLandmark[], color: string, radius: number) => {
-            context.beginPath();
-            for (const { x, y } of points) {
-              context.moveTo(x * canvas.width + radius, y * canvas.height);
-              context.arc(x * canvas.width, y * canvas.height, radius, 0, 2 * Math.PI);
-            }
-            context.fillStyle = context.strokeStyle = color;
-            context.lineWidth = 1;
-            context.fill();
-            context.stroke();
-          };
-          let shown = false;
-          this.drawPreview = (landmarks) => {
-            // A hidden preview skips each frame's work but is still left blank for when it shows.
-            if (!canvas.getClientRects().length) {
-              if (shown) this.clearPreview();
-              shown = false;
-              return;
-            }
-            shown = true;
-            this.clearPreview();
-            if (
-              canvas.width !== this.video.videoWidth ||
-              canvas.height !== this.video.videoHeight
-            ) {
-              canvas.width = this.video.videoWidth;
-              canvas.height = this.video.videoHeight;
-            }
-            lines(landmarks, mesh, '#a7f3d0a3', 1);
-            lines(landmarks, FaceLandmarker.FACE_LANDMARKS_CONTOURS, '#6ee7b7', 2);
-            dots(landmarks, '#ffffff', 1);
-            const body = this.poseLandmarks;
-            const connections = [
-              [11, 12],
-              [11, 13],
-              [13, 15],
-              [12, 14],
-              [14, 16],
-              [11, 23],
-              [12, 24],
-              [23, 24],
-            ]
-              .map(([start, end]) => ({ start, end }))
-              .filter(
-                ({ start, end }) => visiblePosePoint(body[start]) && visiblePosePoint(body[end]),
-              );
-            lines(body, connections, '#fbbf24', 3);
-            dots(
-              [11, 12, 13, 14, 15, 16, 23, 24].map((id) => body[id]).filter(visiblePosePoint),
-              '#fef3c7',
-              3,
-            );
-            for (const hand of this.handLandmarks) {
-              lines(hand, HandLandmarker.HAND_CONNECTIONS, '#60a5fa', 3);
-              dots(hand, '#dbeafe', 3);
-            }
-          };
         }
-        this.previousTime = -1;
-        this.stopFrames = startFrameLoop(
-          () => this.tick(generation),
-          () => this.trackingFps,
-        );
+        if (generation === this.generation && !this.paused && face) this.receive(face);
+      });
+      if (generation !== this.generation) {
+        unlisten();
+        return false;
       }
+      this.unlisten.push(unlisten);
+      const unlistenError = await listen<string>('coreml-error', (event) => {
+        if (generation !== this.generation) return;
+        void this.stop().catch(() => {});
+        this.fail(
+          typeof event.payload === 'string' ? event.payload : t('tracker.coremlStopped'),
+        );
+      });
+      if (generation !== this.generation) {
+        unlistenError();
+        return false;
+      }
+      this.unlisten.push(unlistenError);
+      this.nativeOperation = this.nativeOperation
+        .catch(() => {})
+        .then(() => {
+          if (generation === this.generation)
+            return invoke('start_coreml', {
+              backend: engine,
+              device: s.trackingDelegate,
+              camera: s.camera,
+              fps: s.trackingFps,
+              bodyFps: s.bodyFps,
+              handFps: s.handFps,
+              upperBody: s.upperBody,
+              handTracking: s.handTracking,
+            });
+        });
+      await this.nativeOperation;
       return generation === this.generation;
     } catch (error) {
       if (generation !== this.generation) return false;
       await this.stop();
-      if (error instanceof DOMException) {
-        const messages: Record<string, string> = {
-          NotAllowedError: t('tracker.cameraDenied'),
-          NotFoundError: t('tracker.cameraNotFound'),
-          NotReadableError: t('tracker.cameraBusy'),
-          OverconstrainedError: t('tracker.cameraGone'),
-        };
-        throw new Error(messages[error.name] ?? t('tracker.cameraFailed'));
-      }
-      if (s.engine === 'openseeface' || s.engine === 'phone')
-        throw new Error(
-          typeof error === 'string'
-            ? error
-            : t(s.engine === 'phone' ? 'tracker.phoneFailed' : 'tracker.openSeeFaceFailed'),
-        );
-      if (error instanceof Error && error.message === t('tracker.noCameraApi')) throw error;
-      throw new Error(
-        s.engine === 'mediapipe' && s.trackingDelegate === 'GPU'
-          ? t('tracker.gpuFailed')
-          : t('tracker.assetsFailed'),
-      );
+      if (typeof error === 'string') throw new Error(error);
+      if (error instanceof Error) throw error;
+      throw new Error(t('tracker.assetsFailed'));
     }
   }
 
@@ -421,7 +212,7 @@ export class Tracker {
       FaceLandmarker.createFromOptions(fileset, {
         baseOptions: {
           modelAssetPath: '/runtime/mediapipe/face_landmarker.task',
-          delegate: s.trackingDelegate,
+          delegate: s.trackingDelegate === 'CPU' ? 'CPU' : 'GPU',
         },
         runningMode: 'VIDEO',
         numFaces: 1,
@@ -573,9 +364,7 @@ export class Tracker {
 
   /** Ends the paired phone's session and issues a new pairing code, keeping the link open. */
   async relink() {
-    if (this.engine !== 'phone') return;
-    this.nativeOperation = this.nativeOperation.catch(() => {}).then(() => invoke('start_phone'));
-    await this.nativeOperation;
+    return;
   }
 
   pause(paused: boolean) {
@@ -744,10 +533,10 @@ export class Tracker {
     this.due.pose = this.due.hand = -Infinity;
     const engine = this.engine;
     this.engine = undefined;
-    if (engine && engine !== 'mediapipe')
+    if (engine)
       this.nativeOperation = this.nativeOperation
         .catch(() => {})
-        .then(() => invoke(`stop_${engine}`));
+        .then(() => invoke('stop_coreml'));
     await this.nativeOperation;
   }
 }

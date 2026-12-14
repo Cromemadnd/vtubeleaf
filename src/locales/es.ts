@@ -265,7 +265,8 @@ export default {
   'app.engineAndCapture': 'Motor de seguimiento y captura',
   'app.trackingEngine': 'Motor de seguimiento',
   'app.engineMediapipe': 'MediaPipe · Predeterminado',
-  'app.engineCoreml': 'Core ML ANE · Apple Silicon',
+  'app.engineCoreml': 'CoreML',
+  'app.engineOnnx': 'ONNX',
   'app.coremlIntro':
     'Ejecuta seguimiento Core ML local en Apple Silicon (cuerpo ProbPose, manos RTMDet + 3D y codo IK 3D).',
   'app.coremlDisconnected': 'Core ML ANE sin iniciar',
@@ -648,10 +649,11 @@ export default {
     'Tienes una grabación de movimiento sin guardar. Guárdala en Controles del avatar antes de reiniciar.',
   'studio.restartBusy':
     'Se está cargando un avatar o una escena. Vuelve a reiniciar en un momento.',
-  'app.trackingDelegate': 'Procesador de seguimiento',
-  'app.trackingDelegateGpu': 'GPU · Predeterminado',
+  'app.trackingDelegate': 'Dispositivo de cómputo',
+  'app.trackingDelegateAne': 'ANE · Apple Neural Engine',
+  'app.trackingDelegateGpu': 'GPU',
   'app.trackingDelegateHint':
-    'Solo afecta a la detección facial. Cambia a CPU si la GPU es inestable.',
+    'CoreML admite ANE, GPU y CPU; ONNX admite GPU y CPU. Ambos ejecutan exactamente los mismos modelos y algoritmos.',
   'tracker.gpuFailed':
     'No se pudo iniciar el seguimiento facial. Cambia “Procesador de seguimiento” a CPU en “Motor de seguimiento y captura” y vuelve a intentarlo; si sigue fallando, revisa los recursos de seguimiento locales.',
   'vts.tooComplex': 'La configuración de VTS es demasiado compleja',
@@ -968,4 +970,11 @@ export default {
   'output.renderError':
     'Falló el renderizado de la salida. Cierra la ventana de salida, vuelve a intentarlo y revisa el modelo.',
   'output.stageLabel': 'Salida del avatar',
+  'nativeModels.title': 'Descargar modelos de seguimiento nativo',
+  'nativeModels.description':
+    'Se requieren {count} archivos ONNX (~{mb} MB) para el seguimiento local acelerado por hardware.',
+  'nativeModels.downloadNow': 'Descargar ahora',
+  'nativeModels.downloading': 'Descargando…',
+  'nativeModels.incomplete': 'Faltan algunos modelos después de la descarga.',
+  'nativeModels.checkButton': 'Comprobar / descargar modelos',
 };

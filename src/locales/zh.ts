@@ -254,7 +254,8 @@ export default {
   'app.engineAndCapture': '跟踪引擎与采集',
   'app.trackingEngine': '跟踪引擎',
   'app.engineMediapipe': 'MediaPipe · 默认',
-  'app.engineCoreml': 'Core ML ANE · 苹果神经引擎',
+  'app.engineCoreml': 'CoreML',
+  'app.engineOnnx': 'ONNX',
   'app.coremlIntro':
     '在本机 Apple Silicon 上运行 Core ML 追踪（ProbPose 身体、RTMDet 手部 + 3D 关键点、自适应滤波与 3D 肘部估算）。',
   'app.coremlDisconnected': 'Core ML ANE 未启动',
@@ -587,9 +588,11 @@ export default {
   'studio.restartRecording': '正在录制动作，请先停止录制并保存，再重启应用。',
   'studio.restartUnsavedRecording': '有未保存的动作录制，请先在角色控制中保存，再重启应用。',
   'studio.restartBusy': '正在加载角色或场景，请稍后再重启。',
-  'app.trackingDelegate': '面捕计算设备',
-  'app.trackingDelegateGpu': 'GPU · 默认',
-  'app.trackingDelegateHint': '仅影响面部识别；GPU 运行不稳定时可切换为 CPU。',
+  'app.trackingDelegate': '计算设备',
+  'app.trackingDelegateAne': 'ANE · 苹果神经引擎',
+  'app.trackingDelegateGpu': 'GPU',
+  'app.trackingDelegateHint':
+    'CoreML 支持 ANE / GPU / CPU，ONNX 支持 GPU / CPU；两者运行完全相同的模型与算法。',
   'tracker.gpuFailed':
     '面捕启动失败。请在「跟踪引擎与采集」中将「面捕计算设备」切换为 CPU 后重试；若仍失败，请检查本地面捕资源。',
   'vts.tooComplex': 'VTS 配置过于复杂',
@@ -848,4 +851,11 @@ export default {
   'updater.restartFailed': '更新已安装，请退出并重新打开应用：{error}',
   'output.renderError': '输出渲染失败。请关闭输出窗口后重试，并检查模型。',
   'output.stageLabel': '角色输出',
+  'nativeModels.title': '需要下载本机加速追踪模型',
+  'nativeModels.description':
+    '本机硬件加速追踪缺少 {count} 个 ONNX 模型文件（共约 {mb} MB），下载后即可直接启用，无需 Python 环境。',
+  'nativeModels.downloadNow': '立即下载',
+  'nativeModels.downloading': '正在下载…',
+  'nativeModels.incomplete': '下载完成后仍有模型缺失，请重试。',
+  'nativeModels.checkButton': '检查 / 下载追踪模型',
 };

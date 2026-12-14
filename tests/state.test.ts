@@ -6,14 +6,22 @@ import { setLang, t } from '../src/i18n.ts';
 
 setLang('zh');
 
-test('face compute device defaults to GPU and preserves a valid global selection', () => {
+test('face compute device defaults to ANE for CoreML, GPU for ONNX, and preserves valid selections', () => {
   for (const trackingDelegate of [undefined, null, '', 'cpu', 'other', 1])
-    assert.equal(readSettings({ trackingDelegate }).trackingDelegate, 'GPU');
-  for (const trackingDelegate of ['CPU', 'GPU']) {
-    const settings = readSettings({ modelPath: '/a', trackingDelegate });
+    assert.equal(readSettings({ trackingDelegate }).trackingDelegate, 'ANE');
+  for (const trackingDelegate of ['CPU', 'GPU', 'ANE']) {
+    const settings = readSettings({ modelPath: '/a', engine: 'coreml', trackingDelegate });
     const restored = readSettings(JSON.parse(JSON.stringify(state.switchProfile(settings, '/b'))));
     assert.equal(restored.trackingDelegate, trackingDelegate);
   }
+  assert.equal(
+    readSettings({ engine: 'onnx', trackingDelegate: 'ANE' }).trackingDelegate,
+    'GPU',
+  );
+  assert.equal(
+    readSettings({ engine: 'onnx', trackingDelegate: 'CPU' }).trackingDelegate,
+    'CPU',
+  );
 });
 
 test('pinned models are validated and stay global across model changes and reloads', () => {
@@ -288,7 +296,7 @@ test('untrusted settings recover and clamp without carrying unknown fields', () 
   assert.equal(s.y, 3);
   assert.equal(s.port, 1024);
   assert.equal(s.sensitivity, 1);
-  assert.equal(s.engine, 'mediapipe');
+  assert.equal(s.engine, 'coreml');
   assert.equal(s.background, defaults.background);
   assert.equal(s.neutral, null);
   assert.equal(s.recentModels.length, 1);

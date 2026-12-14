@@ -51,6 +51,8 @@ import { SceneControls } from './SceneControls';
 import { vowels } from './lipsync';
 import { version } from '../package.json';
 import { initialUpdateState } from './updater';
+import { invoke, isTauri } from '@tauri-apps/api/core';
+import { NativeModelModal, type NativeModelStatus } from './NativeModelModal';
 import { OpenSeeFaceDownload } from './OpenSeeFaceDownload';
 import { releasesSince } from './changelog';
 import { ReleaseList, releases } from './ReleaseNotes';
@@ -250,6 +252,8 @@ export function App() {
   const [cameraPending, setCameraPending] = useState('');
   const [uninstallCameraOpen, setUninstallCameraOpen] = useState(false);
   const [modelToRemove, setModelToRemove] = useState<ModelInfo | null>(null);
+  const [nativeModelModalOpen, setNativeModelModalOpen] = useState(false);
+  const [nativeModelStatus, setNativeModelStatus] = useState<NativeModelStatus | null>(null);
   useEffect(() => {
     const studio = createStudio(container.current!, video.current!, setView, mesh.current!);
     runtime.current = studio;
@@ -376,32 +380,9 @@ export function App() {
         reconnecting: t('app.phoneStateReconnecting'),
       }[phone.state]
     : '';
-  const cameraLabel =
-    s.engine === 'phone'
-      ? !active
-        ? t('app.phoneDisconnected')
-        : phone?.state === 'connected'
-          ? t('app.phoneReceiving', { device: phone.device })
-          : phone?.state === 'paused'
-            ? t('app.phonePaused', { device: phone.device })
-            : phone?.state === 'reconnecting'
-              ? t('app.phoneReconnecting', { device: phone.device })
-              : t('app.phoneWaitingScan')
-      : s.engine === 'nvidia'
-        ? active
-          ? t('app.nvidiaExperimental')
-          : t('app.nvidiaDisconnected')
-        : s.engine === 'coreml'
-          ? active
-            ? t('app.engineCoreml')
-            : t('app.coremlDisconnected')
-          : s.engine === 'openseeface'
-            ? active
-              ? t('app.osfReceiving')
-              : t('app.osfDisconnected')
-            : active
-              ? t('app.cameraInUse')
-              : t('app.cameraNotInUse');
+  const cameraLabel = active
+    ? `${s.engine === 'coreml' ? 'CoreML' : 'ONNX'} · ${s.trackingDelegate}`
+    : t('app.coremlDisconnected');
   const openLibraryButton = (
     <Button
       variant="ghost"
@@ -614,7 +595,23 @@ export function App() {
                   id="start"
                   variant={active ? 'outline' : 'default'}
                   disabled={!active && !view.ready}
-                  onClick={() => run(() => (active ? a?.stop() : a?.start()))}
+                  onClick={() =>
+                    run(async () => {
+                      if (active) {
+                        await a?.stop();
+                        return;
+                      }
+                      if (isTauri() && s.engine === 'onnx') {
+                        const status = await invoke<NativeModelStatus>('check_native_models');
+                        if (!status.ready) {
+                          setNativeModelStatus(status);
+                          setNativeModelModalOpen(true);
+                          return;
+                        }
+                      }
+                      await a?.start();
+                    })
+                  }
                 >
                   <Video aria-hidden="true" />
                   {active ? t('app.stopTracking') : t('app.startTracking')}
@@ -657,72 +654,7 @@ export function App() {
               <h2>{t('app.trackingSource')}</h2>
               <span>LOCAL ONLY</span>
             </div>
-            <div id="mediapipe-options" hidden={s.engine !== 'mediapipe'}>
-              <div className="label-row">
-                <label htmlFor="device">{t('app.camera')}</label>
-                <Button
-                  id="refresh-devices"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => run(() => a?.devices(true))}
-                >
-                  {t('app.refresh')}
-                </Button>
-              </div>
-              <Select
-                disabled={active || !view.ready}
-                value={s.deviceId || 'auto-camera'}
-                onValueChange={(value) => set('deviceId', value === 'auto-camera' ? '' : value)}
-                onOpenChange={(open) => {
-                  if (open) run(() => a?.devices(true));
-                }}
-              >
-                <SelectTrigger id="device">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="auto-camera">{t('app.autoCamera')}</SelectItem>
-                  {view.cameraDevices.map((d, i) => (
-                    <SelectItem key={d.deviceId} value={d.deviceId} disabled={isVTubeLeafCamera(d)}>
-                      {d.label || t('app.cameraN', { n: i + 1 })}
-                      {isVTubeLeafCamera(d) && ` · ${t('app.outputOnly')}`}
-                    </SelectItem>
-                  ))}
-                  {s.deviceId && !view.cameraDevices.some((d) => d.deviceId === s.deviceId) && (
-                    <SelectItem value={s.deviceId} disabled>
-                      {t('app.lastCameraUnavailable')}
-                    </SelectItem>
-                  )}
-                </SelectContent>
-              </Select>
-              {view.cameraLabel && (
-                <p className="hint break-all">{t('app.inUse', { name: view.cameraLabel })}</p>
-              )}
-              <Toggle
-                id="upper-body"
-                label={t('app.upperBody')}
-                checked={s.upperBody}
-                disabled={active || !view.ready}
-                onChange={(value) => set('upperBody', value)}
-                note={t('app.upperBodyNote')}
-              />
-              <p id="body-status" className="hint" aria-live="polite">
-                {view.tracking === 'running'
-                  ? view.bodyStatus
-                  : s.upperBody
-                    ? t('app.upperBodyIdle')
-                    : t('app.faceOnly')}
-              </p>
-              <Toggle
-                id="hand-tracking"
-                label={t('app.handTracking')}
-                checked={s.handTracking}
-                disabled={active || !view.ready}
-                onChange={(value) => set('handTracking', value)}
-                note={active ? view.handStatus : t('app.handTrackingNote')}
-              />
-            </div>
-            <div id="coreml-options" hidden={s.engine !== 'coreml'}>
+            <div id="coreml-options">
               <p className="hint">{t('app.coremlIntro')}</p>
               <label htmlFor="coreml-camera">{t('app.cameraIndex')}</label>
               <Input
@@ -744,7 +676,7 @@ export function App() {
                 onChange={(value) => set('upperBody', value)}
                 note={t('app.upperBodyNote')}
               />
-              <p className="hint" aria-live="polite">
+              <p id="body-status" className="hint" aria-live="polite">
                 {view.tracking === 'running'
                   ? view.bodyStatus
                   : s.upperBody
@@ -759,8 +691,25 @@ export function App() {
                 onChange={(value) => set('handTracking', value)}
                 note={active ? view.handStatus : t('app.handTrackingNote')}
               />
+              {isTauri() && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="mt-2 w-full"
+                  disabled={active}
+                  onClick={() =>
+                    run(async () => {
+                      const status = await invoke<NativeModelStatus>('check_native_models');
+                      setNativeModelStatus(status);
+                      if (!status.ready) setNativeModelModalOpen(true);
+                    })
+                  }
+                >
+                  {t('nativeModels.checkButton')}
+                </Button>
+              )}
             </div>
-            <div hidden={s.engine !== 'mediapipe' && s.engine !== 'coreml'}>
+            <div>
               <Toggle
                 id="show-preview"
                 label={t('app.showTrackingPreview')}
@@ -775,7 +724,7 @@ export function App() {
                   autoPlay
                   muted
                   playsInline
-                  hidden={s.engine !== 'mediapipe'}
+                  hidden
                   className={`${active && s.previewCamera ? 'preview-enabled' : ''}${s.previewMirror ? ' mirrored' : ''}`}
                 />
                 <canvas
@@ -795,221 +744,6 @@ export function App() {
                       : t('app.previewAfterStart')}
                 </span>
               </div>
-            </div>
-            <div id="osf-options" hidden={s.engine !== 'openseeface'}>
-              <p className="hint">{t('app.osfIntro')}</p>
-              <OpenSeeFaceDownload />
-              <details>
-                <summary>{t('app.advancedSettings')}</summary>
-                <label htmlFor="openseeface-mode">{t('app.runMode')}</label>
-                <Select
-                  value={s.openseefaceMode}
-                  disabled={active}
-                  onValueChange={(value) =>
-                    set('openseefaceMode', value as Settings['openseefaceMode'])
-                  }
-                >
-                  <SelectTrigger id="openseeface-mode">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="external">{t('app.osfExternal')}</SelectItem>
-                    <SelectItem value="custom">{t('app.osfCustom')}</SelectItem>
-                  </SelectContent>
-                </Select>
-                <div className="two-fields">
-                  <label>
-                    {t('app.udpPort')}
-                    <Input
-                      id="port"
-                      disabled={active}
-                      type="number"
-                      min={1024}
-                      max={65535}
-                      value={s.port}
-                      onChange={(e) => set('port', Number(e.target.value))}
-                    />
-                  </label>
-                </div>
-                {s.openseefaceMode === 'custom' && (
-                  <>
-                    <label>
-                      {t('app.cameraIndex')}
-                      <Input
-                        id="camera"
-                        disabled={active}
-                        type="number"
-                        min={0}
-                        max={32}
-                        value={s.camera}
-                        onChange={(e) => set('camera', Number(e.target.value))}
-                      />
-                    </label>
-                    <label htmlFor="pythonPath">{t('app.pythonExecutable')}</label>
-                    <Input
-                      id="pythonPath"
-                      disabled={active}
-                      value={s.pythonPath}
-                      onChange={(e) => set('pythonPath', e.target.value)}
-                      placeholder="/…/bin/python"
-                      spellCheck={false}
-                    />
-                    <label htmlFor="scriptPath">{t('app.osfScript')}</label>
-                    <Input
-                      id="scriptPath"
-                      disabled={active}
-                      value={s.scriptPath}
-                      onChange={(e) => set('scriptPath', e.target.value)}
-                      placeholder="/…/scripts/run-openseeface.py"
-                      spellCheck={false}
-                    />
-                  </>
-                )}
-                {s.openseefaceMode === 'external' && (
-                  <p className="hint">{t('app.osfExternalHint')}</p>
-                )}
-              </details>
-            </div>
-            <div id="nvidia-options" hidden={s.engine !== 'nvidia'}>
-              <p className="hint">{t('app.nvidiaIntro')}</p>
-              {!/Win/.test(navigator.platform) && (
-                <p className="hint">{t('app.nvidiaUnsupported')}</p>
-              )}
-              <label htmlFor="nvidia-path">{t('app.nvidiaPath')}</label>
-              <Input
-                id="nvidia-path"
-                disabled={active}
-                value={s.nvidiaPath}
-                onChange={(e) => set('nvidiaPath', e.target.value)}
-                placeholder="C:\ARSDK\bin\VTubeLeafNvidia.exe"
-                spellCheck={false}
-              />
-              <label htmlFor="nvidia-model-dir">{t('app.nvidiaModelDir')}</label>
-              <Input
-                id="nvidia-model-dir"
-                disabled={active}
-                value={s.nvidiaModelDir}
-                onChange={(e) => set('nvidiaModelDir', e.target.value)}
-                placeholder="C:\ARSDK\bin\models"
-                spellCheck={false}
-              />
-              <div className="two-fields">
-                <label>
-                  {t('app.cameraIndex')}
-                  <Input
-                    id="nvidia-camera"
-                    type="number"
-                    min={0}
-                    max={32}
-                    disabled={active}
-                    value={s.camera}
-                    onChange={(e) => set('camera', Number(e.target.value))}
-                  />
-                </label>
-                <label>
-                  {t('app.trackingFps')}
-                  <Select
-                    disabled={active}
-                    value={String(s.trackingFps)}
-                    onValueChange={(value) =>
-                      set('trackingFps', Number(value) as Settings['trackingFps'])
-                    }
-                  >
-                    <SelectTrigger id="nvidia-fps">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {[15, 24, 30, 60].map((fps) => (
-                        <SelectItem key={fps} value={String(fps)}>
-                          {fps} FPS
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </label>
-              </div>
-              <label htmlFor="nvidia-resolution">{t('app.cameraResolution')}</label>
-              <Select
-                disabled={active}
-                value={s.cameraResolution}
-                onValueChange={(value) =>
-                  set('cameraResolution', value as Settings['cameraResolution'])
-                }
-              >
-                <SelectTrigger id="nvidia-resolution">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="360p">640 × 360</SelectItem>
-                  <SelectItem value="720p">1280 × 720</SelectItem>
-                  <SelectItem value="1080p">1920 × 1080</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div id="phone-options" hidden={s.engine !== 'phone'}>
-              <p className="hint">{t('app.phoneIntro')}</p>
-              {!active ? (
-                <p className="hint">{t('app.phoneStartHint')}</p>
-              ) : !phone ? (
-                <p className="hint">{t('app.phoneStarting')}</p>
-              ) : (
-                <div className="phone-link" role="status" aria-live="polite">
-                  {phone.qr && (
-                    <>
-                      <img
-                        className="phone-qr"
-                        id="phone-qr"
-                        src={phoneQrUrl(phone.qr)}
-                        alt={t('app.phoneQrAlt')}
-                      />
-                      <p className="hint">
-                        {t(
-                          phone.state === 'reconnecting'
-                            ? 'app.phoneReconnectHint'
-                            : 'app.phoneScanHint',
-                          { name: phone.name },
-                        )}
-                      </p>
-                      <p className="hint">
-                        {t('app.phoneAddresses', {
-                          addresses: phone.addresses.join(', ') || t('app.phoneNoNetwork'),
-                          port: phone.port,
-                        })}
-                      </p>
-                    </>
-                  )}
-                  <dl className="phone-facts">
-                    <dt>{t('app.phoneState')}</dt>
-                    <dd id="phone-state">{phoneStateLabel}</dd>
-                    {phone.device && (
-                      <>
-                        <dt>{t('app.phoneDevice')}</dt>
-                        <dd id="phone-device">{phone.device}</dd>
-                        <dt>{t('app.phoneEngine')}</dt>
-                        <dd>{phoneEngineName(phone.engine)}</dd>
-                        <dt>{t('app.phoneFps')}</dt>
-                        <dd>{view.inputFps} FPS</dd>
-                      </>
-                    )}
-                    {phone.rttMs !== undefined && (
-                      <>
-                        <dt>{t('app.phoneRtt')}</dt>
-                        <dd>{phone.rttMs} ms</dd>
-                      </>
-                    )}
-                  </dl>
-                  {phone.state !== 'listening' && (
-                    <Button
-                      id="phone-disconnect"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => run(() => a?.phoneDisconnect())}
-                    >
-                      {t('app.phoneDisconnect')}
-                    </Button>
-                  )}
-                </div>
-              )}
             </div>
             <div className="divider" />
             <div className="section-title">
@@ -1143,7 +877,7 @@ export function App() {
             <Fold title={t('app.trackingFineTune')}>
               {range('depthSensitivity', t('app.depthSensitivity'), 0, 2, 0.1)}
               <p className="hint">
-                {s.engine === 'nvidia' ? t('app.depthUnavailable') : t('app.depthHint')}
+                {t('app.depthHint')}
               </p>
               {range('headSmooth', t('app.headSmooth'), 0, 0.5, 0.01)}
 
@@ -1203,24 +937,23 @@ export function App() {
               <Select
                 disabled={active || !view.ready}
                 value={s.engine}
-                onValueChange={(value) => set('engine', value as Settings['engine'])}
+                onValueChange={(value) => {
+                  const nextEngine = value as Settings['engine'];
+                  set('engine', nextEngine);
+                  if (nextEngine === 'onnx' && s.trackingDelegate === 'ANE') {
+                    set('trackingDelegate', 'GPU');
+                  }
+                }}
               >
                 <SelectTrigger id="engine">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="mediapipe">{t('app.engineMediapipe')}</SelectItem>
                   <SelectItem value="coreml">{t('app.engineCoreml')}</SelectItem>
-                  <SelectItem value="openseeface">{t('app.engineOpenSeeFace')}</SelectItem>
-                  <SelectItem value="phone">{t('app.enginePhone')}</SelectItem>
-                  {(/Win/.test(navigator.platform) || s.engine === 'nvidia') && (
-                    <SelectItem value="nvidia" disabled={!/Win/.test(navigator.platform)}>
-                      {t('app.nvidiaExperimental')}
-                    </SelectItem>
-                  )}
+                  <SelectItem value="onnx">{t('app.engineOnnx')}</SelectItem>
                 </SelectContent>
               </Select>
-              <div hidden={s.engine !== 'mediapipe'}>
+              <div>
                 <label htmlFor="tracking-delegate">{t('app.trackingDelegate')}</label>
                 <Select
                   disabled={active}
@@ -1233,6 +966,9 @@ export function App() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
+                    {s.engine === 'coreml' && (
+                      <SelectItem value="ANE">{t('app.trackingDelegateAne')}</SelectItem>
+                    )}
                     <SelectItem value="GPU">{t('app.trackingDelegateGpu')}</SelectItem>
                     <SelectItem value="CPU">CPU</SelectItem>
                   </SelectContent>
@@ -1868,6 +1604,12 @@ export function App() {
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>
+      <NativeModelModal
+        open={nativeModelModalOpen}
+        onOpenChange={setNativeModelModalOpen}
+        status={nativeModelStatus}
+        onReady={() => run(() => a?.start())}
+      />
     </div>
   );
 }

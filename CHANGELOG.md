@@ -4,11 +4,15 @@
 
 ### Added
 
-- "Tracking engine" on macOS adds "Core ML ANE · Apple Silicon" for local Apple Neural Engine face, upper-body and hand tracking.
+- "Tracking engine" now runs built-in native inference with "CoreML" (ANE / GPU / CPU on macOS) and "ONNX" (GPU / CPU) options, sharing the same face, upper-body and hand models with on-demand download.
 - CopartiperLancity shows the palm or back of each hand as you turn it toward the camera.
 - When an elbow leaves the frame, MediaPipe can estimate its position from the tracked wrist and arm lengths measured while the arm was visible.
 - Skeleton Model, CopartiperLancity, and rigs with the same parameter names now respond to arm, wrist, and finger tracking with automatic mappings.
 - Map separate left and right shoulder, elbow and wrist angles to your model when using MediaPipe. Wrist angles also require hand tracking.
+
+### Improved
+
+- Arms, elbows, and hands now ease down smoothly instead of snapping back to rest when tracking is lost.
 
 ### Fixed
 

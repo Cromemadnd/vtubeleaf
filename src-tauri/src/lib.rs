@@ -1,12 +1,12 @@
 mod assets;
 mod camera;
-mod coreml;
 mod downloads;
 mod locale;
 #[cfg(any(target_os = "linux", windows, test))]
 mod media;
 mod models;
 mod motion;
+mod native_tracker;
 mod nvidia;
 mod obs;
 mod phone;
@@ -634,9 +634,36 @@ async fn stop_nvidia(window: WebviewWindow, app: tauri::AppHandle) -> Result<(),
 }
 
 #[tauri::command]
+async fn check_native_models(
+    window: WebviewWindow,
+    app: tauri::AppHandle,
+) -> Result<native_tracker::assets::NativeModelStatus, String> {
+    require_main(&window)?;
+    let data_dir = app.state::<AppState>().data_dir.clone();
+    Ok(native_tracker::assets::check_status(&data_dir))
+}
+
+#[tauri::command]
+async fn download_native_models(
+    window: WebviewWindow,
+    app: tauri::AppHandle,
+    base_url: Option<String>,
+) -> Result<native_tracker::assets::NativeModelStatus, String> {
+    require_main(&window)?;
+    let data_dir = app.state::<AppState>().data_dir.clone();
+    let progress_app = app.clone();
+    native_tracker::assets::download_missing(&data_dir, base_url.as_deref(), move |progress| {
+        let _ = progress_app.emit_to("main", "native-models-progress", progress);
+    })
+    .await
+}
+
+#[tauri::command]
 async fn start_coreml(
     window: WebviewWindow,
     app: tauri::AppHandle,
+    backend: Option<String>,
+    device: Option<String>,
     camera: u32,
     fps: u32,
     body_fps: u32,
@@ -645,8 +672,11 @@ async fn start_coreml(
     hand_tracking: bool,
 ) -> Result<(), String> {
     require_main(&window)?;
+    let backend = backend.unwrap_or_else(|| "coreml".to_string());
+    let device = device.unwrap_or_else(|| "ANE".to_string());
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
+        let data_dir = state.data_dir.clone();
         let mut active = state
             .tracker
             .lock()
@@ -654,7 +684,10 @@ async fn start_coreml(
         active.take();
         let events = app.clone();
         let errors = app.clone();
-        *active = Some(Box::new(coreml::Tracker::start(
+        *active = Some(Box::new(native_tracker::NativeTracker::start(
+            data_dir,
+            &backend,
+            &device,
             camera,
             fps,
             body_fps,
@@ -673,11 +706,11 @@ async fn start_coreml(
     .await
     .map_err(|_| {
         locale::text([
-            "Starting Core ML tracking was interrupted",
-            "Core ML 启动任务中断",
-            "Core ML トラッキングの起動が中断されました",
-            "Se interrumpió el inicio del seguimiento Core ML",
-            "Le démarrage du suivi Core ML a été interrompu",
+            "Starting native tracking was interrupted",
+            "本机加速追踪启动任务中断",
+            "ネイティブトラッキングの起動が中断されました",
+            "Se interrumpió el inicio del seguimiento nativo",
+            "Le démarrage du suivi natif a été interrompu",
         ])
     })?
 }
@@ -820,6 +853,8 @@ pub fn run() {
             stop_openseeface,
             start_nvidia,
             stop_nvidia,
+            check_native_models,
+            download_native_models,
             start_coreml,
             stop_coreml,
             start_phone,

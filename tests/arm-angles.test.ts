@@ -216,3 +216,35 @@ test('upper body moves between render frames independently of head smoothing', (
     first,
   );
 });
+
+test('lost arm and hand tracking holds briefly then eases down smoothly instead of snapping', () => {
+  const settings = { ...defaults, motionMirror: false, headSmooth: 0, lostMode: 'neutral' as const };
+  const mapper = new FaceMapper();
+  const params = [
+    { id: 'ParamArmLShoulder', min: -45, max: 130, default: 0 },
+    { id: 'ParamArmLElbow', min: -10, max: 155, default: 0 },
+    { id: 'ParamHandLFound', min: 0, max: 1, default: 0 },
+  ];
+  const active = mapper.map(
+    { shoulderAngleLeft: 90, elbowAngleLeft: 100, handLeftFound: 1 },
+    params,
+    settings,
+    1 / 30,
+  );
+  assert.equal(active.ParamArmLShoulder, 90);
+  assert.equal(active.ParamArmLElbow, 100);
+  assert.equal(active.ParamHandLFound, 1);
+
+  // Losing hand/arm eases down smoothly (tau = 0.45s for angles, 0.35s for hand visibility).
+  const lost1 = mapper.map({ handLeftFound: 0 }, params, settings, 0.05);
+  assert.ok(lost1.ParamArmLShoulder > 75 && lost1.ParamArmLShoulder < 90);
+  assert.ok(lost1.ParamArmLElbow > 85 && lost1.ParamArmLElbow < 100);
+  assert.ok(lost1.ParamHandLFound > 0.7 && lost1.ParamHandLFound < 1);
+
+  // Over ~2.5 seconds, arm settles gently to rest.
+  let settled = lost1;
+  for (let i = 0; i < 25; i++) settled = mapper.map({ handLeftFound: 0 }, params, settings, 0.1);
+  assert.ok(settled.ParamArmLShoulder < 1);
+  assert.ok(settled.ParamArmLElbow < 1);
+  assert.ok(settled.ParamHandLFound < 0.01);
+});

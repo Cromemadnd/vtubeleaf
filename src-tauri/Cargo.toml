@@ -41,14 +41,29 @@ qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 if-addrs = "0.13"
 hostname = "0.4"
 sys-locale = "0.3.2"
+ort = { version = "2.0.0-rc.10", default-features = false, features = ["download-binaries", "tls-rustls", "copy-dylibs", "std", "ndarray"] }
+ndarray = "0.17"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream"] }
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+nokhwa = { version = "0.10", features = ["input-native"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+ort = { version = "2.0.0-rc.10", default-features = false, features = ["coreml"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+ort = { version = "2.0.0-rc.10", default-features = false, features = ["cuda"] }
 gtk = "0.18"
 webkit2gtk = { version = "2", features = ["v2_24"] }
 
 [target.'cfg(windows)'.dependencies]
+ort = { version = "2.0.0-rc.10", default-features = false, features = ["directml"] }
 webview2-com = "0.38"
 windows = "0.61"
+
+# Keep local debug builds fast enough for real-time image warping and PnP.
+[profile.dev]
+opt-level = 2
 
 # Smaller, faster release binaries. Panics keep unwinding so a failed background task cannot abort the app.
 [profile.release]

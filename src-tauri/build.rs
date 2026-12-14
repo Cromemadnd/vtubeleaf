@@ -101,7 +101,7 @@ fn main() {
             Ok("x86_64") => "x86_64",
             _ => panic!("Unsupported macOS camera architecture"),
         };
-        for file in ["Frame.swift", "Host.swift"] {
+        for file in ["Frame.swift", "Host.swift", "Capture.swift", "CoreMLRunner.swift"] {
             println!("cargo:rerun-if-changed={}", native.join(file).display());
         }
         let result = Command::new("xcrun")
@@ -119,6 +119,8 @@ fn main() {
             ])
             .arg(native.join("Frame.swift"))
             .arg(native.join("Host.swift"))
+            .arg(native.join("Capture.swift"))
+            .arg(native.join("CoreMLRunner.swift"))
             .arg("-o")
             .arg(output.join("libVTubeLeafCamera.a"))
             .status()
@@ -147,6 +149,8 @@ fn main() {
         for framework in [
             "Foundation",
             "AppKit",
+            "AVFoundation",
+            "CoreML",
             "CoreMedia",
             "CoreVideo",
             "CoreMediaIO",

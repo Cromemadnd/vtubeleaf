@@ -262,7 +262,8 @@ export default {
   'app.engineAndCapture': 'Tracking engine and capture',
   'app.trackingEngine': 'Tracking engine',
   'app.engineMediapipe': 'MediaPipe · Default',
-  'app.engineCoreml': 'Core ML ANE · Apple Silicon',
+  'app.engineCoreml': 'CoreML',
+  'app.engineOnnx': 'ONNX',
   'app.coremlIntro':
     'Runs local Core ML tracking (ProbPose body, RTMDet hand + 3D landmarks, adaptive Kalman filter) on Apple Silicon.',
   'app.coremlDisconnected': 'Core ML ANE not started',
@@ -630,9 +631,11 @@ export default {
   'studio.restartUnsavedRecording':
     'You have an unsaved motion recording. Save it in Avatar controls before restarting.',
   'studio.restartBusy': 'An avatar or scene is loading. Try restarting again in a moment.',
-  'app.trackingDelegate': 'Tracking processor',
-  'app.trackingDelegateGpu': 'GPU · Default',
-  'app.trackingDelegateHint': 'Only affects face detection. Switch to CPU if the GPU is unstable.',
+  'app.trackingDelegate': 'Compute device',
+  'app.trackingDelegateAne': 'ANE · Apple Neural Engine',
+  'app.trackingDelegateGpu': 'GPU',
+  'app.trackingDelegateHint':
+    'CoreML supports ANE, GPU, and CPU; ONNX supports GPU and CPU. Both run the exact same models and tracking algorithm.',
   'tracker.gpuFailed':
     'Face tracking failed to start. Switch “Tracking processor” to CPU under “Tracking engine and capture” and try again; if it still fails, check the local tracking resources.',
   'vts.tooComplex': 'VTS config is too complex',
@@ -938,4 +941,11 @@ export default {
   'output.renderError':
     'Output rendering failed. Close the output window, try again, and check the model.',
   'output.stageLabel': 'Avatar output',
+  'nativeModels.title': 'Download native tracking models',
+  'nativeModels.description':
+    '{count} ONNX model file(s) (~{mb} MB) are required for local hardware-accelerated tracking.',
+  'nativeModels.downloadNow': 'Download now',
+  'nativeModels.downloading': 'Downloading…',
+  'nativeModels.incomplete': 'Some models are still missing after download.',
+  'nativeModels.checkButton': 'Check / download tracking models',
 };

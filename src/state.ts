@@ -184,8 +184,8 @@ export type Settings = ModelProfile & {
   autoStartMic: boolean;
   virtualCameraMirror: boolean;
   obsOutput: 'native' | 'browser';
-  engine: 'mediapipe' | 'openseeface' | 'nvidia' | 'phone' | 'coreml';
-  trackingDelegate: 'CPU' | 'GPU';
+  engine: 'coreml' | 'onnx';
+  trackingDelegate: 'CPU' | 'GPU' | 'ANE';
   deviceId: string;
   previewMirror: boolean;
   previewCamera: boolean;
@@ -239,8 +239,8 @@ export const defaults: Settings = {
   autoStartMic: false,
   virtualCameraMirror: false,
   obsOutput: 'native',
-  engine: 'mediapipe',
-  trackingDelegate: 'GPU',
+  engine: 'coreml',
+  trackingDelegate: 'ANE',
   deviceId: '',
   previewMirror: true,
   previewCamera: false,
@@ -610,15 +610,14 @@ export function readSettings(value: unknown): Settings {
     s.micGain = clamp(v.micGain, 0.1, 20);
   if (typeof v.micNoiseGate === 'number' && Number.isFinite(v.micNoiseGate))
     s.micNoiseGate = clamp(v.micNoiseGate, 0, 0.2);
+  if (v.engine === 'coreml' || v.engine === 'onnx') s.engine = v.engine;
   if (
-    v.engine === 'openseeface' ||
-    v.engine === 'nvidia' ||
-    v.engine === 'phone' ||
-    v.engine === 'coreml'
+    v.trackingDelegate === 'CPU' ||
+    v.trackingDelegate === 'GPU' ||
+    v.trackingDelegate === 'ANE'
   )
-    s.engine = v.engine;
-  if (v.trackingDelegate === 'CPU' || v.trackingDelegate === 'GPU')
     s.trackingDelegate = v.trackingDelegate;
+  if (s.engine === 'onnx' && s.trackingDelegate === 'ANE') s.trackingDelegate = 'GPU';
   if (v.openseefaceMode === 'external' || v.openseefaceMode === 'custom')
     s.openseefaceMode = v.openseefaceMode;
   else if (v.openseefaceMode !== 'bundled' && (s.pythonPath.trim() || s.scriptPath.trim()))
@@ -817,6 +816,7 @@ const unipolar = (source: FaceKey) =>
   source === 'eyeLeft' || source === 'eyeRight' || source === 'mouthOpen';
 
 const upperBodySource = /^(body|arm|elbow|shoulder|wrist)/;
+const limbSource = /^(arm|elbow|shoulder|wrist|hand)/;
 
 const sourceSmoothing = (source: FaceKey, s: Settings) => {
   if (upperBodySource.test(source)) return s.headSmooth === 0 ? 0 : 0.15;
@@ -1136,9 +1136,19 @@ export class FaceMapper {
               (mapping.outputMax - mapping.outputMin);
       }
 
-      const tau = missingSource ? Math.max(mapping.smoothing, 0.12) : mapping.smoothing;
-      const alpha = tau <= 0 ? 1 : 1 - Math.exp(-clamp(Number.isFinite(dt) ? dt : 0, 0, 0.1) / tau);
+      const stepDt = clamp(Number.isFinite(dt) ? dt : 0, 0, 0.1);
+      const isLimb = limbSource.test(mapping.source);
+      const isHandFoundDrop =
+        mapping.source.endsWith('Found') && value !== undefined && value <= 0;
+
       const old = this.current[p.id] ?? clamp(p.default, p.min, p.max);
+      const tau =
+        isHandFoundDrop && old > target
+          ? Math.max(mapping.smoothing, 0.35)
+          : missingSource
+            ? Math.max(mapping.smoothing, isLimb ? 0.45 : 0.12)
+            : mapping.smoothing;
+      const alpha = tau <= 0 ? 1 : 1 - Math.exp(-stepDt / tau);
       next[p.id] = clamp(old + (clamp(target, p.min, p.max) - old) * alpha, p.min, p.max);
     }
 

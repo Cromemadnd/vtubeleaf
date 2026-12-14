@@ -980,17 +980,7 @@ export function createStudio(
         if (settings.autoStartMic && !audio.active && !micStarting) void actions.toggleMic();
         publish();
         await devices();
-        notify(
-          settings.engine === 'openseeface'
-            ? settings.openseefaceMode === 'external'
-              ? t('studio.osfExternalWaiting')
-              : t('studio.osfStarted')
-            : settings.engine === 'nvidia'
-              ? t('studio.nvidiaStarting')
-              : settings.engine === 'phone'
-                ? t('studio.phoneWaiting')
-                : t('studio.trackingStarted'),
-        );
+        notify(t('studio.trackingStarted'));
       } catch (error) {
         if (!disposed && operation === trackingOperation) {
           tracking = 'stopped';
@@ -1001,17 +991,11 @@ export function createStudio(
     },
     async stop() {
       await stop();
-      notify(
-        settings.engine === 'openseeface' && settings.openseefaceMode === 'external'
-          ? t('studio.osfStopped')
-          : settings.engine === 'phone'
-            ? t('studio.phoneStopped')
-            : t('studio.cameraReleased'),
-      );
+      notify(t('studio.cameraReleased'));
     },
     /** Ends the paired phone's session and shows a new pairing code. */
     async phoneDisconnect() {
-      if (settings.engine !== 'phone' || tracking === 'stopped') return;
+      if (tracking === 'stopped') return;
       await tracker.relink();
     },
     pause() {

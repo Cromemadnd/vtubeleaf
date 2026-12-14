@@ -264,7 +264,8 @@ export default {
   'app.engineAndCapture': 'トラッキングエンジンとキャプチャ',
   'app.trackingEngine': 'トラッキングエンジン',
   'app.engineMediapipe': 'MediaPipe · デフォルト',
-  'app.engineCoreml': 'Core ML ANE · Apple Silicon',
+  'app.engineCoreml': 'CoreML',
+  'app.engineOnnx': 'ONNX',
   'app.coremlIntro':
     'Apple Silicon 上でローカル Core ML トラッキング（ProbPose・RTMDet 手部・3D 肘推定）を実行します。',
   'app.coremlDisconnected': 'Core ML ANE 未開始',
@@ -639,10 +640,11 @@ export default {
     '未保存のモーション録画があります。キャラクター操作で保存してから、再起動してください。',
   'studio.restartBusy':
     'キャラクターまたはシーンを読み込み中です。しばらくしてから再起動してください。',
-  'app.trackingDelegate': 'トラッキング処理デバイス',
-  'app.trackingDelegateGpu': 'GPU · 既定',
+  'app.trackingDelegate': '計算デバイス',
+  'app.trackingDelegateAne': 'ANE · Apple Neural Engine',
+  'app.trackingDelegateGpu': 'GPU',
   'app.trackingDelegateHint':
-    '顔の認識にのみ影響します。GPU で不安定な場合は CPU に切り替えてください。',
+    'CoreML は ANE / GPU / CPU、ONNX は GPU / CPU に対応します。どちらも同じモデルとアルゴリズムを実行します。',
   'tracker.gpuFailed':
     'フェイストラッキングを開始できませんでした。「トラッキングエンジンとキャプチャ」で「トラッキング処理デバイス」を CPU に切り替えて再試行してください。それでも失敗する場合は、ローカルのトラッキング用リソースを確認してください。',
   'vts.tooComplex': 'VTS 設定が複雑すぎます',
@@ -964,4 +966,11 @@ export default {
   'output.renderError':
     '出力の描画に失敗しました。出力ウィンドウを閉じてやり直し、モデルを確認してください。',
   'output.stageLabel': 'キャラクター出力',
+  'nativeModels.title': 'ネイティブトラッキングモデルのダウンロード',
+  'nativeModels.description':
+    'ローカル高速トラッキングには {count} 個の ONNX モデル（約 {mb} MB）が必要です。',
+  'nativeModels.downloadNow': '今すぐダウンロード',
+  'nativeModels.downloading': 'ダウンロード中…',
+  'nativeModels.incomplete': 'ダウンロード後も一部のモデルが不足しています。',
+  'nativeModels.checkButton': 'トラッキングモデルを確認 / ダウンロード',
 };
