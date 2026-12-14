@@ -58,7 +58,7 @@ fn main() {
         );
         println!("cargo:rustc-link-lib=static=VTubeLeafCameraHost");
         println!("cargo:rustc-link-lib=advapi32");
-        println!("cargo:rustc-link-lib=libcpmt");
+        println!("cargo:rustc-link-lib=msvcprt");
 
         // Spout2 sender sources plus the bridge used by src/texture.rs.
         let spout = std::path::absolute("../native/windows-spout").unwrap();

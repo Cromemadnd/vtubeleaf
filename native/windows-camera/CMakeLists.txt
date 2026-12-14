@@ -17,6 +17,7 @@ target_link_libraries(dshow_base PUBLIC strmiids ole32 oleaut32 uuid winmm advap
 add_library(VTubeLeafCamera SHARED Filter.cpp Camera.def)
 target_link_libraries(VTubeLeafCamera PRIVATE dshow_base)
 add_library(VTubeLeafCameraHost STATIC Host.cpp)
+set_property(TARGET VTubeLeafCameraHost PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
 target_link_libraries(VTubeLeafCameraHost PUBLIC advapi32)
 include(CTest)
 if(BUILD_TESTING)

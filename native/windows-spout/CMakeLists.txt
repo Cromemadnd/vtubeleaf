@@ -4,7 +4,7 @@ if(NOT WIN32)
   message(FATAL_ERROR "Use a Windows compiler/toolchain")
 endif()
 set(CMAKE_CXX_STANDARD 17)
-set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
 add_library(VTubeLeafTexture STATIC
   Output.cpp
   vendor/Spout/SpoutCopy.cpp vendor/Spout/SpoutDirectX.cpp vendor/Spout/SpoutDX.cpp
