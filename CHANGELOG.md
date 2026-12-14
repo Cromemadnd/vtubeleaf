@@ -20,6 +20,14 @@
 - CopartiperLancity bends its wrists in the same direction whether the palm or back of the hand faces the camera.
 - CopartiperLancity follows each shoulder shrug after neutral calibration, and elbow bends follow the direction authored in the model.
 
+## v1.4.0 · 2026-12-14
+
+### Added
+
+- Built-in AI-generated Live2D-style character **Leafy** is now ready out of the box in "Library", with 3D head turns, blinking, eye gaze, talking mouth, cheek blush, twin-tail and bangs physics, 6 expressions, and 5 motions.
+- Top bar and "Library" add "Live2D Studio" (also accessible from "AI Create" and "Edit in Live2D Studio"), letting you generate or split a character portrait with AI into Live2D layers (or assemble separated PNG layers offline), preserve gaps between hair strands and details in the eyes and mouth, keep hair ties and the jawline in place and the neck aligned with the collar as the head turns, adjust layer order, cutout, pins, parallax depth, and spring physics, test live with "Mouse", "Face" tracking (with one-click "Calibrate"), "Manual" sliders, "Demo" showcase, or "Orig" comparison, edit saved models in place, or export a ZIP archive.
+- "Avatar" adds "Leaf2D mesh & layers" when a Leaf2D character is loaded, letting you toggle "Show deformation mesh" and show or hide individual part layers in real time.
+
 ## v1.3.1 · 2026-10-19
 
 - Maintenance release.

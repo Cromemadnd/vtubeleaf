@@ -1,4 +1,13 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import {
+  Component,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ErrorInfo,
+  type ReactNode,
+} from 'react';
 import { flushSync } from 'react-dom';
 import { AlertDialog, ContextMenu, Dialog, DropdownMenu, Tabs, ToggleGroup } from 'radix-ui';
 import {
@@ -20,6 +29,9 @@ import {
   Trash2,
   Pin,
   PinOff,
+  Eye,
+  EyeOff,
+  Wand2,
 } from 'lucide-react';
 import { Button } from './components/ui/button';
 import { Input } from './components/ui/input';
@@ -56,6 +68,7 @@ import { NativeModelModal, type NativeModelStatus } from './NativeModelModal';
 import { OpenSeeFaceDownload } from './OpenSeeFaceDownload';
 import { releasesSince } from './changelog';
 import { ReleaseList, releases } from './ReleaseNotes';
+import { Live2DStudio } from './Live2DStudio';
 import { t } from './i18n';
 
 function Toggle({
@@ -220,6 +233,8 @@ const initialView = (): StudioView => ({
   inputFps: 0,
   phone: null,
   faceStatus: t('studio.faceIdle'),
+  faceDetectionState: 'idle',
+  studioTrackingError: '',
   bodyStatus: t('tracker.bodyPending'),
   handStatus: t('tracker.handOff'),
   faceInput: {},
@@ -229,11 +244,60 @@ const initialView = (): StudioView => ({
   expressions: [],
   motions: [],
   physicsGroups: [],
+  isLeaf2D: false,
+  wireframeVisible: false,
+  leafParts: [],
   activeExpressions: new Set(),
   recording: false,
   duration: 0,
   canSaveRecording: false,
 });
+class StudioErrorBoundary extends Component<
+  { onClose: () => void; children: ReactNode },
+  { error: Error | null }
+> {
+  state: { error: Error | null } = { error: null };
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  componentDidCatch(_error: Error, _info: ErrorInfo) {
+    // Error is displayed cleanly with a recovery button so the main stage stays intact.
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <div
+          role="alertdialog"
+          aria-modal="true"
+          className="fixed inset-0 z-30 flex items-center justify-center bg-black/30 p-6"
+        >
+          <div className="w-full max-w-md rounded-2xl border bg-background p-6 shadow-xl space-y-4">
+            <h2 className="text-base font-semibold">{t('aiAvatar.title')}</h2>
+            <p className="text-xs leading-relaxed text-destructive break-words">
+              {this.state.error.message}
+            </p>
+            <div className="flex justify-end">
+              <Button
+                type="button"
+                onClick={() => {
+                  this.setState({ error: null });
+                  this.props.onClose();
+                }}
+              >
+                {t('aiAvatar.backToStage')}
+              </Button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export function App() {
   const container = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
@@ -254,6 +318,12 @@ export function App() {
   const [modelToRemove, setModelToRemove] = useState<ModelInfo | null>(null);
   const [nativeModelModalOpen, setNativeModelModalOpen] = useState(false);
   const [nativeModelStatus, setNativeModelStatus] = useState<NativeModelStatus | null>(null);
+  const [aiCreatorOpen, setAiCreatorOpen] = useState(false);
+  const [studioInitialModel, setStudioInitialModel] = useState<ModelInfo | null>(null);
+  const openStudio = (target: ModelInfo | null = null) => {
+    setStudioInitialModel(target);
+    setAiCreatorOpen(true);
+  };
   useEffect(() => {
     const studio = createStudio(container.current!, video.current!, setView, mesh.current!);
     runtime.current = studio;
@@ -420,6 +490,16 @@ export function App() {
             <i />
             {t('app.localBadge')}
           </span>
+          <Button
+            id="open-live2d-studio"
+            variant="outline"
+            className="live2d-studio-button"
+            disabled={busy}
+            onClick={() => openStudio(null)}
+          >
+            <Wand2 aria-hidden="true" />
+            {t('app.live2dStudioButton')}
+          </Button>
           <Button
             id="live-mode"
             ref={liveButton}
@@ -1057,6 +1137,16 @@ export function App() {
             </div>
             <p className="library-drop-hint">{t('app.libraryDropHint')}</p>
             <div className="library-actions">
+              <Button
+                id="open-ai-creator"
+                variant="default"
+                size="sm"
+                disabled={busy}
+                onClick={() => openStudio(null)}
+              >
+                <Sparkles aria-hidden="true" />
+                {t('app.aiCreateAvatar')}
+              </Button>
               <DropdownMenu.Root>
                 <DropdownMenu.Trigger asChild>
                   <Button id="import-model" variant="outline" size="sm" disabled={busy}>
@@ -1138,6 +1228,16 @@ export function App() {
                           )}
                           {pinned ? t('app.unpin') : t('app.pin')}
                         </ContextMenu.Item>
+                        {entry.entry.toLowerCase().endsWith('.leaf2d.json') && (
+                          <ContextMenu.Item
+                            className="flex items-center gap-2 data-[disabled]:opacity-50"
+                            disabled={busy}
+                            onSelect={() => openStudio(entry)}
+                          >
+                            <Wand2 aria-hidden="true" size={14} />
+                            {t('app.editInStudio')}
+                          </ContextMenu.Item>
+                        )}
                         <ContextMenu.Item
                           className="flex items-center gap-2 text-destructive data-[disabled]:opacity-50"
                           disabled={busy || entry.builtin}
@@ -1250,7 +1350,14 @@ export function App() {
             )}
           </section>
           <section id="model-controls" className="panel" hidden={tab !== 'model-controls'}>
-            {a && <ModelControls key={view.model?.path} view={view} actions={a} />}
+            {a && (
+              <ModelControls
+                key={view.model?.path}
+                view={view}
+                actions={a}
+                onEditInStudio={() => openStudio(view.model)}
+              />
+            )}
           </section>
           <section id="meeting" className="panel" hidden={tab !== 'meeting'}>
             <Tabs.Root defaultValue="camera">
@@ -1577,6 +1684,58 @@ export function App() {
           </footer>
         </aside>
       </main>
+      {aiCreatorOpen && (
+        <StudioErrorBoundary
+          onClose={() => {
+            setAiCreatorOpen(false);
+            setStudioInitialModel(null);
+          }}
+        >
+          <Live2DStudio
+            open={aiCreatorOpen}
+            onClose={() => {
+              setAiCreatorOpen(false);
+              setStudioInitialModel(null);
+            }}
+            settings={s}
+            onUpdateSetting={set}
+            initialModel={studioInitialModel}
+            onLoadExistingModel={async (entry) => {
+              if (!a) throw new Error(t('studio.aiSaveNeedsDesktop'));
+              return await a.loadLeaf2DPackage(entry);
+            }}
+            onSaveNew={async (pkg) => {
+              return a ? await a.saveGeneratedModel(pkg) : false;
+            }}
+            onReplaceExisting={async (id, pkg) => {
+              return a ? await a.replaceGeneratedModel(id, pkg) : false;
+            }}
+            onExportZip={async (pkg) => {
+              return a ? await a.exportLeaf2DZip(pkg) : false;
+            }}
+            onRegisterDropHandler={(handler) => a?.setStudioDropHandler(handler)}
+            trackingState={view.tracking}
+            faceStatus={view.faceStatus}
+            faceDetectionState={view.faceDetectionState}
+            calibrating={view.calibrating}
+            trackingReady={view.ready}
+            trackingError={view.studioTrackingError}
+            onStartTracking={async () => {
+              return a ? await a.start() : 0;
+            }}
+            onStopTracking={async (sessionId) => {
+              if (!a) return;
+              if (sessionId && sessionId > 0) await a.stopTrackingSession(sessionId);
+              else await a.stop();
+            }}
+            onResumeTracking={() => a?.pause()}
+            onCalibrateNeutral={(targetModelPath, onStatus, onResult) =>
+              a?.calibrateForStudio(targetModelPath, onStatus, onResult)
+            }
+            readLiveTracking={() => a?.readLiveTracking() ?? null}
+          />
+        </StudioErrorBoundary>
+      )}
       <Dialog.Root
         open={!!whatsNew.length}
         onOpenChange={(open) => !open && set('lastSeenVersion', version)}
@@ -1635,7 +1794,15 @@ function HotkeyHint({ binding }: { binding?: string }) {
   ) : null;
 }
 
-function ModelControls({ view, actions: a }: { view: StudioView; actions: Studio['actions'] }) {
+function ModelControls({
+  view,
+  actions: a,
+  onEditInStudio,
+}: {
+  view: StudioView;
+  actions: Studio['actions'];
+  onEditInStudio: () => void;
+}) {
   const [parameterId, setParameter] = useState(view.parameters[0]?.id ?? '');
   const [parameterSearch, setParameterSearch] = useState('');
   const [parameterGroup, setParameterGroup] = useState('');
@@ -2085,6 +2252,60 @@ function ModelControls({ view, actions: a }: { view: StudioView; actions: Studio
             </>
           )}
         </Fold>
+        {view.isLeaf2D && (
+          <Fold title={t('app.leaf2dInspector')}>
+            <Button
+              id="edit-leaf2d-in-studio"
+              type="button"
+              variant="outline"
+              size="sm"
+              className="mb-3 w-full gap-1.5"
+              onClick={onEditInStudio}
+            >
+              <Wand2 size={14} aria-hidden="true" />
+              {t('app.editRigInStudio')}
+            </Button>
+            <Toggle
+              id="leaf2d-wireframe"
+              label={t('app.leaf2dShowMesh')}
+              note={t('app.leaf2dShowMeshNote')}
+              checked={view.wireframeVisible}
+              onChange={(checked) => a.setWireframeVisible(checked)}
+            />
+            {view.leafParts.length > 0 && (
+              <div className="mt-3 space-y-1.5">
+                <p className="hint m-0">{t('app.leaf2dPartsHint')}</p>
+                {view.leafParts.map((part) => (
+                  <div
+                    key={part.id}
+                    className="flex items-center justify-between gap-2 rounded-lg border bg-[#fcfafd] px-2.5 py-1.5 text-xs"
+                  >
+                    <span
+                      className={
+                        part.visible ? 'font-medium' : 'text-muted-foreground line-through'
+                      }
+                    >
+                      {part.name}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={part.visible ? t('app.leaf2dHidePart') : t('app.leaf2dShowPart')}
+                      onClick={() => a.setLeafPartOpacity(part.id, part.visible ? 0 : 1)}
+                    >
+                      {part.visible ? (
+                        <Eye size={14} aria-hidden="true" />
+                      ) : (
+                        <EyeOff size={14} aria-hidden="true" />
+                      )}
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Fold>
+        )}
         <div className="divider" />
         <div className="section-title">
           <h2>{t('app.defaultAppearance')}</h2>

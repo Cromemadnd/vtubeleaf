@@ -215,6 +215,10 @@ export type Settings = ModelProfile & {
   scriptPath: string;
   nvidiaPath: string;
   nvidiaModelDir: string;
+  aiApiProtocol: 'auto' | 'gemini' | 'openai-images' | 'openai-chat';
+  aiApiBaseUrl: string;
+  aiApiModel: string;
+  aiApiKey: string;
   profiles: Record<string, ModelProfile>;
 };
 
@@ -298,6 +302,10 @@ export const defaults: Settings = {
   scriptPath: '',
   nvidiaPath: '',
   nvidiaModelDir: '',
+  aiApiProtocol: 'auto',
+  aiApiBaseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+  aiApiModel: 'gemini-nano-banana-3',
+  aiApiKey: '',
   neutral: null,
   mappings: {},
   profiles: {},
@@ -397,7 +405,7 @@ function readMapping(v: unknown): Mapping | undefined {
   };
 }
 
-function readProfile(v: unknown): ModelProfile {
+export function readProfile(v: unknown): ModelProfile {
   const p: ModelProfile = {
     motionMirror: defaults.motionMirror,
     sensitivity: defaults.sensitivity,
@@ -577,8 +585,18 @@ export function readSettings(value: unknown): Settings {
     'scriptPath',
     'nvidiaPath',
     'nvidiaModelDir',
+    'aiApiBaseUrl',
+    'aiApiModel',
+    'aiApiKey',
   ] as const)
     if (typeof v[key] === 'string' && v[key].length < 4096) s[key] = v[key];
+  if (
+    v.aiApiProtocol === 'auto' ||
+    v.aiApiProtocol === 'gemini' ||
+    v.aiApiProtocol === 'openai-images' ||
+    v.aiApiProtocol === 'openai-chat'
+  )
+    s.aiApiProtocol = v.aiApiProtocol;
   if (langs.includes(v.language as Lang)) s.language = v.language as Lang;
   if (typeof v.autoCheckUpdates === 'boolean') s.autoCheckUpdates = v.autoCheckUpdates;
   if (typeof v.autoStartVirtualCamera === 'boolean')
